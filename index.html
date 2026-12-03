@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- deploy-marker: pub-20261117134627-9ac7b9a -->
+<!-- deploy-marker: pub-20261203170810-123294e -->
 <html lang="fr">
 <head>
 <meta name="robots" content="noindex,nofollow,noarchive">
@@ -1711,17 +1711,19 @@ async function bubbleRender(){ const body=document.getElementById('sssBody'); if
   else { body.innerHTML=bubbleBotHTML(); }
 }
 function dropboxConnect(){
-  modal("<h3>Connecter Dropbox</h3><div style='font-size:12.5px;color:var(--text-3);margin-bottom:10px'>1) Ouvre le lien d’autorisation Dropbox (celui que je t’ai donné), clique « Allow » et copie le <b>code</b>.<br>2) Colle le code ici et clique « Obtenir le jeton ».</div><div class='field'><label>Code d’autorisation Dropbox</label><input id='dbx-code' placeholder='colle le code ici'></div><div class='msg' id='dbx-msg'></div><div id='dbx-out'></div><div class='modal-actions'><button class='btn btn-ghost' style='width:auto;padding:10px 18px' onclick='closeModal()'>Fermer</button><button class='btn' id='dbx-go' onclick='dropboxExchange()'>Obtenir le jeton</button></div>");
+  var lien='https://www.dropbox.com/oauth2/authorize?client_id=psap27hww4qnt75&response_type=code&token_access_type=offline';
+  modal("<h3>Connecter Dropbox</h3><div id='dbx-etat' style='font-size:12.5px;margin-bottom:8px;color:var(--text-3)'>État : vérification…</div><div style='font-size:12.5px;color:var(--text-3);margin-bottom:10px'>1) <a href='"+lien+"' target='_blank' rel='noopener' style='color:var(--green);font-weight:700'>Ouvrir l’autorisation Dropbox ↗</a>, clique « Autoriser » et copie le <b>code</b> affiché.<br>2) Colle le code ici puis « Relier Dropbox ». Le jeton permanent est rangé dans le coffre chiffré du serveur : il ne s’affiche jamais.</div><div class='field'><label>Code d’autorisation Dropbox</label><input id='dbx-code' placeholder='colle le code ici' autocomplete='off'></div><div class='msg' id='dbx-msg'></div><div class='modal-actions'><button class='btn btn-ghost' style='width:auto;padding:10px 18px' onclick='closeModal()'>Fermer</button><button class='btn' id='dbx-go' onclick='dropboxExchange()'>Relier Dropbox</button></div>");
+  db.rpc('sss_dbx_etat').then(function(r){ var z=document.getElementById('dbx-etat'); if(!z) return; var e=r&&r.data; z.innerHTML=e&&e.relie?"État : <b style='color:var(--green)'>relié</b> depuis le "+esc(String(e.depuis||'').slice(0,10).split('-').reverse().join('.'))+" (refaire la connexion remplace le jeton).":"État : <b>non relié</b>."; });
 }
 async function dropboxExchange(){
-  const code=($('#dbx-code').value||'').trim(); if(!code){ msg($('#dbx-msg'),'Colle d’abord le code.','err'); return; }
+  const inp=$('#dbx-code'); const code=(inp.value||'').trim(); if(!code){ msg($('#dbx-msg'),'Colle d’abord le code.','err'); return; }
   const b=$('#dbx-go'); b.disabled=true; b.textContent='…';
+  try{ await sssMfaAssurer(); }catch(e){}
   const {data,error}=await db.functions.invoke('dropbox',{body:{action:'exchange',code:code}});
-  b.disabled=false; b.textContent='Obtenir le jeton';
-  const rt=data&&data.refresh_token;
-  if(error||!rt){ msg($('#dbx-msg'),'Échec : '+(((data&&data.detail)?JSON.stringify(data.detail):'')||(error&&error.message)||'code invalide ou expiré — vérifie DROPBOX_APP_KEY / DROPBOX_APP_SECRET et régénère un code'),'err'); return; }
-  msg($('#dbx-msg'),'Jeton obtenu ✓','ok');
-  $('#dbx-out').innerHTML="<div class='field' style='margin-top:8px'><label>refresh_token — copie cette valeur</label><textarea id='dbx-rt' rows='3' readonly style='width:100%'>"+esc(rt)+"</textarea></div><button class='btn-out' onclick=\"var t=document.getElementById('dbx-rt');t.select();document.execCommand('copy');\">Copier</button><div style='font-size:12px;color:var(--text-3);margin-top:8px'>Va dans Supabase → Edge Functions → <b>Secrets</b> → crée un secret nommé <b>DROPBOX_REFRESH_TOKEN</b> et colle cette valeur. C’est tout !</div>";
+  b.disabled=false; b.textContent='Relier Dropbox'; inp.value='';
+  if(error||!data||!data.ok||!data.stocke){ msg($('#dbx-msg'),'Échec : '+((data&&data.error)||(error&&error.message)||'code invalide ou expiré — régénère un code')+'.','err'); return; }
+  msg($('#dbx-msg'),'Dropbox relié ✓ — jeton enregistré côté serveur, rien à copier.','ok');
+  var z=document.getElementById('dbx-etat'); if(z) z.innerHTML="État : <b style='color:var(--green)'>relié</b>.";
 }
 function bubbleInit(){ try{ bubbleLoadNotif().then(function(){ renderNav(); }); }catch(e){} try{ gmailInit(); }catch(e){} }
 /* ===== SSS ⚡ — assistant IA de la partie commerciale (mascotte pile) ===== */
@@ -4055,7 +4057,7 @@ async function sssFinSessionLocale(raison){ try{ SSS_AUTH.logoutVoulu=true; awai
       var etat=null; try{ var re=await db.rpc('sss_mon_compte'); etat=re&&re.data; }catch(e){}
       if(etat && etat.actif===false){ if(etat.invite_le||etat.role) { if(etat.invite_le && !etat.prenom) sssEcranAttenteActivation(etat); else sssEcranCompteDesactive(etat); } else sssEcranAttenteActivation(etat); return; }
       /* d) MFA obligatoire pour ce rôle et pas encore activée → enrôlement bloquant */
-      try{ var rm=await db.rpc('sss_mfa_etat'); var m=rm&&rm.data; if(m && m.exigee && !m.verifiee){ sssEnrolerMfa(true); return; } }catch(e){}
+      try{ var rm=await db.rpc('sss_mfa_etat'); var m=rm&&rm.data; if(m && m.exigee && !m.verifiee){ sssEnrolerMfa(true); return; } if(m && m.invitee && !m.verifiee) setTimeout(sssMfaInviter, 5000); }catch(e){}
     }
     return _boot.apply(this,arguments);
   };
@@ -4168,6 +4170,15 @@ async function sssChangerMdp(){
   sssAuthMsg('sec-msg','Mot de passe changé ✔ — tes autres appareils sont déconnectés.','ok');
 }
 async function sssFermerAutresSessions(){ var r=null; try{ r=await db.auth.signOut({scope:'others'}); }catch(e){ r={error:e}; } sssAuthMsg('sec-sess-msg', r&&r.error?sssMfaTraduire(r.error.message):'Autres sessions fermées ✔', r&&r.error?'err':'ok'); }
+/* Double authentification progressive (migration 25) : rappel une fois par jour, jamais bloquant. */
+function sssMfaInviter(){
+  try{ var j=new Date().toISOString().slice(0,10); if(localStorage.getItem('sss_mfa_rappel')===j) return; localStorage.setItem('sss_mfa_rappel',j); }catch(e){}
+  if(document.getElementById('sss-mfa-invit')) return;
+  var d=document.createElement('div'); d.id='sss-mfa-invit';
+  d.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;max-width:520px;width:calc(100% - 28px);background:var(--surface,#fff);color:var(--text,#111);border:1px solid var(--border,#ddd);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:14px 16px;font-size:13.5px;line-height:1.5';
+  d.innerHTML="<b>Sécurise ton compte en 1 minute</b><br>Active la double authentification : un code sur ton téléphone protège les dossiers clients, même si ton mot de passe fuit. Ton accès n'est pas bloqué.<div style='margin-top:10px;display:flex;gap:8px;justify-content:flex-end'><button class='btn btn-ghost' style='width:auto;padding:8px 12px' onclick=\"document.getElementById('sss-mfa-invit').remove()\">Plus tard</button><button class='btn' style='width:auto;padding:8px 14px' onclick=\"document.getElementById('sss-mfa-invit').remove();go('securite')\">Activer maintenant</button></div>";
+  document.body.appendChild(d);
+}
 async function sssDesactiverMfa(){
   if(!confirm("Désactiver la double authentification ? Ton compte ne sera protégé que par le mot de passe.")) return;
   var f=await sssFacteurVerifie(); if(!f) return;
@@ -7404,18 +7415,27 @@ function sssFcPeindre(){
   var L=P.filter(function(p){ return SSSFC.filtre==='tous'||p.etat===SSSFC.filtre; });
   if(!L.length) html+="<div class='empty'>Aucun projet dans cette vue.</div>";
   else if(window.innerWidth<760){
-    html+="<div class='cards'>"+L.map(function(p){ var e=SSSFC_ETAT[p.etat]||[p.etat,'#888']; return "<div class='ccard' onclick=\"sssFcFiche('"+sssFcJs(p.id)+"')\" style='cursor:pointer;border-left:4px solid "+e[1]+"'><div class='top'><b>"+esc(p.client||'?')+"</b>"+sssFcPast(e[0],e[1])+"</div>"
+    html+="<div class='cards'>"+L.map(function(p){ var e=SSSFC_ETAT[p.etat]||[p.etat,'#888']; return "<div class='ccard' onclick=\""+(p.non_rattachees?"sssFcNr()":"sssFcFiche('"+sssFcJs(p.id)+"')")+"\" style='cursor:pointer;border-left:4px solid "+e[1]+"'><div class='top'><b>"+esc(p.client||'?')+"</b>"+sssFcPast(e[0],e[1])+"</div>"
       +"<div style='font-size:12.5px;margin:4px 0'>Vendu "+sssFcM(p.vendu)+" · facturé "+sssFcM(p.facture)+" · encaissé "+sssFcM(p.encaisse)+"</div>"
       +"<div style='font-size:12.5px'>"+(p.reste_a_encaisser>0?"<b style='color:#e5484d'>reste à encaisser "+sssFcM(p.reste_a_encaisser)+"</b>":"")+(p.reste_a_facturer>0?" <span style='color:#3b82f6'>reste à facturer "+sssFcM(p.reste_a_facturer)+"</span>":"")+(p.prochaine_tranche?"<div style='color:var(--text-3)'>prochaine : "+esc(p.prochaine_tranche.libelle)+(p.prochaine_tranche.montant_estime!=null?' ≈ '+sssFcM(p.prochaine_tranche.montant_estime):'')+"</div>":"")+"</div></div>"; }).join('')+"</div>";
   } else {
     var th="padding:7px 8px;text-align:left;font-size:11.5px;color:var(--text-3);border-bottom:1px solid var(--line);white-space:nowrap", td="padding:7px 8px;font-size:12.5px;border-bottom:1px solid var(--line);vertical-align:top";
     html+="<div style='overflow-x:auto;border:1px solid var(--line);border-radius:12px'><table style='border-collapse:collapse;width:100%;min-width:1000px'><thead><tr>"+['Client','Statut','Vendu','Facturé','Encaissé','Reste à facturer','Reste à encaisser','Prochaine tranche','Factures'].map(function(x){ return "<th style='"+th+"'>"+x+"</th>"; }).join('')+"</tr></thead><tbody>"
       +L.map(function(p){ var e=SSSFC_ETAT[p.etat]||[p.etat,'#888']; var R=function(v,b){ return "<td style='"+td+";text-align:right;white-space:nowrap;font-weight:"+(b?'800':'400')+"'>"+sssFcM(v)+"</td>"; };
-        return "<tr onclick=\"sssFcFiche('"+sssFcJs(p.id)+"')\" style='cursor:pointer"+(p.etat==='en_retard'?';background:rgba(229,72,77,.07)':'')+"'><td style='"+td+"'><b>"+esc(p.client||'?')+"</b>"+(p.localite?"<div style='font-size:11px;color:var(--text-3)'>"+esc(p.localite)+"</div>":"")+"</td><td style='"+td+"'>"+sssFcPast(e[0],e[1])+"</td>"+R(p.vendu)+R(p.facture)+R(p.encaisse)+R(p.reste_a_facturer,p.reste_a_facturer>0)+R(p.reste_a_encaisser,p.reste_a_encaisser>0)
+        return "<tr onclick=\""+(p.non_rattachees?"sssFcNr()":"sssFcFiche('"+sssFcJs(p.id)+"')")+"\" style='cursor:pointer"+(p.etat==='en_retard'?';background:rgba(229,72,77,.07)':'')+"'><td style='"+td+"'><b>"+esc(p.client||'?')+"</b>"+(p.localite?"<div style='font-size:11px;color:var(--text-3)'>"+esc(p.localite)+"</div>":"")+(p.non_rattachees?"<div style='font-size:11px;color:#e0a52b'>"+(p.n_factures||0)+" facture(s) Bexio ouvertes sans affaire — aucune relance automatique</div>":"")+"</td><td style='"+td+"'>"+sssFcPast(e[0],e[1])+"</td>"+R(p.vendu)+R(p.facture)+R(p.encaisse)+R(p.reste_a_facturer,p.reste_a_facturer>0)+R(p.reste_a_encaisser,p.reste_a_encaisser>0)
           +"<td style='"+td+"'>"+(p.prochaine_tranche?esc(p.prochaine_tranche.libelle)+(p.prochaine_tranche.montant_estime!=null?"<div style='color:var(--text-3);font-size:11px'>≈ "+sssFcM(p.prochaine_tranche.montant_estime)+"</div>":""):"<span style='color:var(--text-3)'>—</span>")+"</td>"
           +"<td style='"+td+"'>"+(p.factures||[]).map(function(f){ var pr=SSSFC_PREUVE[f.preuve]||[f.preuve,'#888']; return "<span title=\""+esc(pr[0])+"\" style='display:inline-block;width:10px;height:10px;border-radius:50%;background:"+pr[1]+";margin-right:3px'></span>"; }).join('')+"<span style='font-size:11px;color:var(--text-3)'>"+(p.n_factures||0)+"</span></td></tr>"; }).join('')+"</tbody></table></div>";
   }
   h.className=''; h.innerHTML=html;
+}
+function sssFcNr(){
+  var P=((SSSFC.data||{}).projets||[]).filter(function(x){ return x.non_rattachees; })[0]; if(!P){ alert('Aucune créance non rattachée dans cette vue.'); return; }
+  var F=(P.factures||[]).slice().sort(function(a,b){ return (b.retard_jours||0)-(a.retard_jours||0); });
+  var c="<div style='font-size:12.5px;color:var(--text-3);margin-bottom:8px'>Factures Bexio <b>ouvertes</b> qu'aucune affaire affichée ne porte. Elles comptent dans « Facturé » et « Reste à encaisser » pour ne pas disparaître du suivi. Lecture seule : rien n'est modifié dans Bexio et <b>aucune relance n'est envoyée</b> sans votre accord.</div>";
+  c+="<div style='display:flex;justify-content:space-between;font-weight:800;font-size:13px;padding:6px 0;border-bottom:2px solid var(--line)'><span>"+F.length+" facture(s)</span><span>reste "+sssFcM(P.reste_a_encaisser)+"</span></div>";
+  F.forEach(function(f){ var pr=SSSFC_PREUVE[f.preuve]||[f.preuve,'#888'];
+    c+="<div style='padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px'><div style='display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap'><b>"+esc(f.numero||'')+"</b><span>"+sssFcM(f.total_ttc)+" · payé "+sssFcM(f.paye)+" · reste <b>"+sssFcM(f.reste)+"</b></span></div><div style='color:var(--text-3)'>"+esc(f.titre||'')+" · "+sssFcD(f.date)+(f.echeance?' · échéance '+sssFcD(f.echeance):'')+(f.retard_jours?" · <b style='color:#e5484d'>"+f.retard_jours+" j de retard</b>":"")+"</div><div style='margin-top:4px'>"+sssFcPast(pr[0],pr[1])+(f.raison?" <span style='font-size:11px;color:var(--text-3)'>"+esc(f.raison)+"</span>":"")+"</div></div>"; });
+  sssFFenetre('Créances non rattachées à une affaire',c,"<button class='sssf-non' onclick='sssFFermer()'>Fermer</button>","Facturation client · à rattacher");
 }
 async function sssFcFiche(id){
   var r=await db.rpc('sss_facturation_clients',{p_vue:'tous',p_affaire:id}); var p=(r.data&&r.data.projets&&r.data.projets[0]); if(r.error||!p){ alert('Projet introuvable'+(r.error?' : '+r.error.message:'')); return; }
@@ -7888,7 +7908,15 @@ async function sssFinLocAct(id,act){
 var SSST={data:null,inst:'pv',tech:'each',cap:'pv',n:10,fiches:{},avant:'',remMode:'chf',remise:'',cx:'standard',ech:'0',supp:{},lien:{},offres:null,mes:null,dernier:null,echT:null,echN:0};
 var SSST_ECH=[['0','0 pan'],['1','1 pan'],['2','2 pans'],['a_chiffrer','À chiffrer']];
 var SSST_TECH=[['each','EACH'],['solax','SolaX'],['atmoce','ATMOCE'],['enphase','Enphase']];
-var SSST_PANNEAUX=[6,8,10,12,14,16,18,20];
+/* tailles proposées = celles de la grille (0111 : 10 → 50 panneaux) pour l'installation, la marque et la batterie choisies */
+function sstNs(){ var cfg=SSST.inst==='pv'?'pv':'pv_bat', vu={}, out=[]; sstLignes().forEach(function(l){ if(l.technologie!==SSST.tech||l.config!==cfg||vu[l.nb_panneaux]) return; if(cfg==='pv_bat'&&(''+(l.capacite_kwh==null?'?':Number(l.capacite_kwh)))!==SSST.cap) return; vu[l.nb_panneaux]=1; out.push(l.nb_panneaux); }); return out.sort(function(a,b){ return a-b; }); }
+/* choix du nombre de panneaux : boutons si peu de tailles, sinon − / liste / + (41 tailles de 10 à 50) */
+function sstPanChoix(N,cur,fn){ if(N.length<=12) return "<div class='sst-chips'>"+N.map(function(n){ return "<button class='sst-chip"+(cur===n?' on':'')+"' onclick=\""+fn+"("+n+")\">"+n+"<small>"+(n*0.49).toFixed(2)+" kWc</small></button>"; }).join('')+"</div>";
+  var i=N.indexOf(cur), av=i>0?N[i-1]:null, ap=i>=0&&i<N.length-1?N[i+1]:null;
+  return "<div class='sst-pan'><button class='sst-chip' aria-label='Un panneau de moins'"+(av==null?' disabled':" onclick=\""+fn+"("+av+")\"")+">−</button>"
+    +"<select class='sst-in' aria-label='Nombre de panneaux' onchange=\""+fn+"(Number(this.value))\">"+N.map(function(n){ return "<option value='"+n+"'"+(cur===n?' selected':'')+">"+n+" panneaux · "+(n*0.49).toFixed(2)+" kWc</option>"; }).join('')+"</select>"
+    +"<button class='sst-chip' aria-label='Un panneau de plus'"+(ap==null?' disabled':" onclick=\""+fn+"("+ap+")\"")+">+</button></div>"; }
+function sstChoixN(n){ sstChoix('n',n); }
 var SSST_CX=[['standard','Standard'],['complexe','Complexe'],['a_chiffrer','À faire chiffrer']];
 var SSST_FEU={vert:['🟢','Très bon','#16a34a'],orange:['🟠','Autorisé — marge réduite','#d97706'],rouge:['🔴','Sous le minimum SSS — validation direction obligatoire','#dc2626'],a_confirmer:['⚪','Tarif à confirmer par la direction','#6b7280']};
 var SSST_STATUT={enregistre:'Enregistré',validation_demandee:'⏳ Validation demandée',autorise_direction:'✅ Autorisé par la direction (cette offre)',refuse_direction:'❌ Refusé par la direction',contre_proposition:'💬 Contre-proposition de la direction'};
@@ -7899,6 +7927,7 @@ function sstCss(){ if(document.getElementById('sst-css')) return; var s=document
  +".sst-card{border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0;background:var(--card,transparent)}"
  +".sst-prix{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sst-prix>div{border-radius:14px;padding:12px;background:#8881}"
  +".sst-prix .k{font-size:11.5px;font-weight:900;letter-spacing:.06em;color:var(--text-3)}.sst-prix .v{font-size:22px;font-weight:900;line-height:1.15;margin-top:4px;overflow-wrap:anywhere}"
+ +".sst-pan{display:flex;gap:7px;align-items:center;max-width:460px}.sst-pan select{flex:1 1 auto}.sst-pan .sst-chip{min-width:52px;font-size:20px}.sst-chip:disabled{opacity:.35;cursor:default}"
  +".sst-in{width:100%;min-height:48px;font-size:18px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg,transparent);color:inherit}"
  +".sst-row{display:flex;gap:8px;align-items:stretch}.sst-row>*{flex:1 1 0;min-width:0}"
  +".sst-feu{border-radius:14px;padding:14px;font-size:17px;font-weight:900;color:#fff;margin-top:12px;line-height:1.3}"
@@ -7940,7 +7969,8 @@ var SSST_INST=[['pv','PV seul'],['pv_bat','PV + batterie'],['bat','Batterie seul
 function sstTechsInst(){ var c=SSST.inst; return SSST_TECH.filter(function(t){ return sstLignes().some(function(l){ return l.technologie===t[0]&&l.config===c; }); }); }
 function sstCapacites(){ var vus={}, out=[], cfg=SSST.inst==='bat'?'bat':'pv_bat'; sstLignes().forEach(function(l){ if(l.technologie!==SSST.tech||l.config!==cfg) return; var k=''+(l.capacite_kwh==null?'?':Number(l.capacite_kwh)); if(vus[k]) return; vus[k]=1; out.push([k,l.capacite_kwh==null?'Stockage':(Number(l.capacite_kwh)+' kWh'),l.capacite_kwh==null?'à confirmer':'']); }); return out.sort(function(a,b){ return (Number(a[0])||99)-(Number(b[0])||99); }); }
 function sstNormaliser(){ var T=sstTechsInst(); if(!T.length){ SSST.inst='pv'; T=sstTechsInst(); } if(T.length&&!T.some(function(t){ return t[0]===SSST.tech; })) SSST.tech=T[0][0];
-  if(SSST.inst==='pv'){ SSST.cap='pv'; return; } var C=sstCapacites(); if(!C.some(function(c){ return c[0]===SSST.cap; })) SSST.cap=C.length?C[0][0]:'pv'; }
+  if(SSST.inst==='pv') SSST.cap='pv'; else { var C=sstCapacites(); if(!C.some(function(c){ return c[0]===SSST.cap; })){ var cible=Number(SSST.cap)||12, best=null; C.forEach(function(c){ var v=Number(c[0]); if(isFinite(v)&&(best===null||Math.abs(v-cible)<Math.abs(Number(best)-cible))) best=c[0]; }); SSST.cap=best!==null?best:(C.length?C[0][0]:'pv'); } }
+  if(SSST.inst!=='bat'){ var N=sstNs(); if(N.length&&N.indexOf(SSST.n)<0) SSST.n=N.indexOf(10)>=0?10:N[0]; } }
 async function renderTarifsSss(){
   var m=document.getElementById('main'); if(!m) return; sstCss();
   m.innerHTML="<div class='page-head'><h2>Tarifs SSS</h2></div><div class='loading'>Chargement…</div>";
@@ -7960,7 +7990,7 @@ function sstPeindre(){
   var caps=sstCapacites();
   if(SSST.inst!=='pv') h+="<div class='sst-lbl'>"+(SSST.inst==='bat'?'Capacité':'Batterie')+"</div><div class='sst-chips'>"
     +caps.map(function(c){ return "<button class='sst-chip"+(SSST.cap===c[0]?' on':'')+"' onclick=\"sstChoix('cap','"+c[0]+"')\">🔋 "+esc(c[1])+(c[2]?"<small>"+esc(c[2])+"</small>":'')+"</button>"; }).join('')+"</div>";
-  if(SSST.inst!=='bat') h+="<div class='sst-lbl'>Panneaux MaviWatt PULSE 490 W</div><div class='sst-chips'>"+SSST_PANNEAUX.map(function(n){ return "<button class='sst-chip"+(SSST.n===n?' on':'')+"' onclick=\"sstChoix('n',"+n+")\">"+n+"<small>"+(n*0.49).toFixed(2)+" kWc</small></button>"; }).join('')+"</div>";
+  if(SSST.inst!=='bat') h+="<div class='sst-lbl'>Panneaux MaviWatt PULSE 490 W</div>"+sstPanChoix(sstNs(),SSST.n,'sstChoixN');
   var l=sstLigne();
   h+="<div class='sst-card' id='sst-res'>"+sstCarteRes(l)+"</div>"+(l?"<div class='sst-card' id='sst-fiches'><b>📄 Fiches techniques</b><div class='sst-small'>Chargement…</div></div>":'');
   if(l&&l.valide){
@@ -8019,7 +8049,7 @@ function sstCalcHtml(l){
 function sstSuppTot(){ var D=SSST.data||{}, o={n:0,tot:0,rouge:false,def:false}; (D.supplements||[]).forEach(function(s){ var v=SSST.supp[s.code]; if(!v||!v.on) return; o.n++; var p=sstNum(v.prix); o.tot+=p||0; if(s.prix_min_ttc==null) o.def=true; else if(p==null||p<Number(s.prix_min_ttc)) o.rouge=true; }); return o; }
 function sstCalc(){ var l=sstLigne(), z=document.getElementById('sst-calc'); if(z&&l) z.innerHTML=sstCalcHtml(l); sstEchMaj(); }
 function sstSupp(code,k,v){ SSST.supp[code]=SSST.supp[code]||{}; SSST.supp[code][k]=v; sstCalc(); }
-function sstChoix(k,v){ SSST[k]=v; if(k==='inst'||k==='tech') sstNormaliser(); sstPeindre(); }
+function sstChoix(k,v){ SSST[k]=v; if(k==='inst'||k==='tech'||k==='cap') sstNormaliser(); sstPeindre(); }
 async function sstChargerOffres(){ try{ var r=await db.rpc('sss_com_devis'); SSST.offres=(r&&r.data)||{}; }catch(e){ SSST.offres={}; } var s=document.getElementById('sst-offre'); if(s) s.innerHTML="<option value=''>— aucune —</option>"+sstOptionsOffres(); }
 function sstOptionsOffres(){ var O=SSST.offres||{}, out=''; (O.prospects||[]).slice(0,80).forEach(function(p){ out+="<option value='p:"+esc(p.prospect_id)+"|"+esc(p.numero_offre||'')+"|"+esc(p.nom||'')+"'"+(SSST.lien.prospect_id===p.prospect_id?' selected':'')+">"+esc((p.nom||'?')+(p.numero_offre?' · '+p.numero_offre:'')+(p.localite?' · '+p.localite:''))+"</option>"; });
   (O.dossiers||[]).slice(0,80).forEach(function(d){ var c=d.client||{}; var nom=[c.prenom,c.nom].filter(Boolean).join(' ')||c.societe||'?'; out+="<option value='a:"+esc(d.affaire_id)+"|"+esc(d.numero||'')+"|"+esc(nom)+"'"+(SSST.lien.affaire_id===d.affaire_id?' selected':'')+">"+esc(nom+(d.numero?' · '+d.numero:''))+"</option>"; }); return out; }
@@ -8080,7 +8110,19 @@ async function sstFiches(ligneId){
 }
 
 /* =============================== DIRECTION =============================== */
-var SSSTD={data:null,grille:null,onglet:'grille',rapport:null,depot:[]};
+var SSSTD={data:null,grille:null,onglet:'grille',rapport:null,depot:[],f:{tech:'',cfg:'',cap:'',n:''}};
+/* 0111 : la grille compte ~790 configurations (10 → 50 panneaux) → filtres marque / type / batterie / panneaux, tri lisible */
+function sstdFiltre(k,v){ SSSTD.f[k]=v; if(k==='tech'||k==='cfg'){ SSSTD.f.cap=''; } sstdPeindre(); }
+function sstdLignesFiltrees(L){ var F=SSSTD.f, ot={each:1,solax:2,atmoce:3,enphase:4}, oc={pv:1,pv_bat:2,bat:3};
+  return L.filter(function(l){ return (!F.tech||l.technologie===F.tech)&&(!F.cfg||l.config===F.cfg)&&(!F.cap||(''+(l.capacite_kwh==null?'?':Number(l.capacite_kwh)))===F.cap)&&(!F.n||l.nb_panneaux===Number(F.n)); })
+   .sort(function(a,b){ return (ot[a.technologie]||9)-(ot[b.technologie]||9)||(oc[a.config]||9)-(oc[b.config]||9)||(Number(a.capacite_kwh)||0)-(Number(b.capacite_kwh)||0)||a.nb_panneaux-b.nb_panneaux; }); }
+function sstdFiltresHtml(L){ var F=SSSTD.f, ch=function(k,v,lib){ return "<button class='sst-chip"+(F[k]===v?' on':'')+"' onclick=\"sstdFiltre('"+k+"','"+v+"')\">"+esc(lib)+"</button>"; };
+  var caps={}, ns={}; L.forEach(function(l){ if((!F.tech||l.technologie===F.tech)&&(!F.cfg||l.config===F.cfg)){ if(l.config!=='pv') caps[l.capacite_kwh==null?'?':''+Number(l.capacite_kwh)]=1; if(l.config!=='bat') ns[l.nb_panneaux]=1; } });
+  var C=Object.keys(caps).sort(function(a,b){ return (Number(a)||99)-(Number(b)||99); }), N=Object.keys(ns).map(Number).sort(function(a,b){ return a-b; });
+  return "<div class='sst-card'><b>Filtrer les configurations</b><div class='sst-chips' style='margin-top:6px'>"+ch('tech','','Toutes marques')+SSST_TECH.map(function(t){ return ch('tech',t[0],t[1]); }).join('')+"</div>"
+    +"<div class='sst-chips' style='margin-top:6px'>"+ch('cfg','','Tous types')+SSST_INST.map(function(t){ return ch('cfg',t[0],t[1]); }).join('')+"</div>"
+    +(C.length>1&&F.cfg!=='pv'?"<div class='sst-chips' style='margin-top:6px'>"+ch('cap','','Toutes batteries')+C.map(function(c){ return ch('cap',c,c==='?'?'à confirmer':c+' kWh'); }).join('')+"</div>":'')
+    +(N.length>1&&F.cfg!=='bat'?"<div style='margin-top:6px;max-width:320px'><select class='sst-in' aria-label='Nombre de panneaux' onchange=\"sstdFiltre('n',this.value)\"><option value=''>Toutes les tailles</option>"+N.map(function(n){ return "<option value='"+n+"'"+(F.n===''+n?' selected':'')+">"+n+" panneaux · "+(n*0.49).toFixed(2)+" kWc</option>"; }).join('')+"</select></div>":'')+"</div>"; }
 async function renderFinTarifs(){
   var m=document.getElementById('main'); if(!m) return; sstCss();
   m.innerHTML="<div class='page-head'><h2>Paramètres commerciaux / Tarifs</h2></div><div class='loading'>Chargement…</div>";
@@ -8110,7 +8152,9 @@ function sstdGrille(D,g){
     +"<div class='sst-small' style='margin-top:8px'>Hypothèses : "+esc(g.hypotheses||'—')+"</div>"
     +"<div class='sst-kpi' style='margin-top:8px'><div><div class='k'>TVA</div><div class='v'>"+esc(g.tva_pct)+" %</div></div><div><div class='k'>Coût d'une journée d'équipe</div><div class='v'>"+(g.cout_jour_equipe!=null?sstChf(g.cout_jour_equipe):'à définir')+"</div></div><div><div class='k'>Alerte prix fournisseur</div><div class='v'>&gt; "+esc(g.alerte_mois)+" mois</div></div></div>"
     +(edit?"<button class='sst-chip' style='margin-top:8px' onclick='sstdParams()'>⚙️ Paramètres de la version</button> <button class='sst-chip' style='margin-top:8px' onclick='sstdLigne(null)'>+ Ajouter une configuration</button>":"<div class='sst-small' style='margin-top:8px'>Version figée : pour modifier un prix, crée une nouvelle version (l'historique est conservé, les offres déjà contrôlées gardent leur version).</div>")+"</div>";
-  h+=(D.lignes||[]).map(function(l){ var c=l.calcul||{}, man=c.manquants||[];
+  var LT=D.lignes||[], LF=sstdLignesFiltrees(LT); if(LT.length>60&&!SSSTD.f.tech&&!SSSTD.f.cfg&&!SSSTD.f.n){ SSSTD.f.tech='each'; SSSTD.f.cfg='pv'; LF=sstdLignesFiltrees(LT); }
+  h+=sstdFiltresHtml(LT)+"<div class='sst-small' style='margin:4px 0 8px'>"+LF.length+" configuration(s) affichée(s) sur "+LT.length+"</div>";
+  h+=LF.map(function(l){ var c=l.calcul||{}, man=c.manquants||[];
     return "<div class='sst-card"+(c.alerte_marge?' sst-err':(man.length?' sst-warn':''))+"'><div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center'><b style='flex:1 1 220px'>"+esc(l.technologie_lib)+" · "+esc(l.libelle)+" <span class='sst-small'>· "+(l.config==='bat'?'batterie seule, aucun panneau':l.nb_panneaux+" × "+esc(l.module)+" = "+Number(l.kwc).toFixed(2)+" kWc")+"</span></b>"
       +(l.statut!=='valide'?"<span class='sst-badge'>"+esc(l.message_commercial||'à confirmer')+"</span>":'')+(edit?"<button class='sst-chip' onclick=\"sstdLigne('"+l.id+"')\">Modifier</button>":'')+"</div>"
       +"<div class='sst-kpi' style='margin-top:8px'><div><div class='k'>Minimum TTC</div><div class='v'>"+sstChf(l.prix_min_ttc)+"</div></div><div><div class='k'>Conseillé TTC</div><div class='v'>"+sstChf(l.prix_conseille_bas_ttc)+(l.prix_conseille_haut_ttc?' – '+sstChf(l.prix_conseille_haut_ttc):'')+"</div></div>"
@@ -8811,12 +8855,58 @@ async function renderOffres(){
   SOF.dir=sofEstDir();
   var r=await db.rpc(SOF.dir&&SOF.onglet!=='mes'?'sss_offres_direction':'sss_offres_mes'); if(VIEW!=='offres') return;
   if(r.error){ m.innerHTML="<div class='sof'><div class='page-head'><h2>Offres / devis</h2></div><div class='empty'>"+esc(r.error.message)+"</div></div>"; return; }
-  SOF.liste=r.data||[]; sofListe();
+  SOF.liste=r.data||[]; if(SOF.dir&&SOF.onglet==='recues') sofRecues(); else sofListe();
 }
+function sofOnglets(){ return [['offres','Toutes les offres'],['recues','Offres reçues'],['catalogue','Catalogue de vente'],['paiements','Conditions de paiement'],['descriptions','Descriptions produits']].map(function(t){ return "<button class='sof-chip"+(SOF.onglet===t[0]?' on':'')+"' onclick=\"SOF.onglet='"+t[0]+"';"+(t[0]==='offres'?'renderOffres()':(t[0]==='recues'?'sofRecues()':'sofDirParam()'))+"\">"+t[1]+"</button>"; }).join(''); }
+function sofBureau(){ try{ return !!ME && ['superadmin','direction','admin'].indexOf(ME.role)>=0; }catch(e){ return false; } }
+var SOF_RECUE={recue:['Reçue — à décider','#d97706'],client_a_confirmer:['Client à confirmer','#d97706'],acceptee:['Vente validée','#16a34a'],refusee:['Refusée','#9ca3af'],remplacee:['Remplacée par une version plus récente','#9ca3af']};
+async function sofRecues(){
+  var m=document.getElementById('main'); if(!m||VIEW!=='offres') return; sofCss();
+  var tete="<div class='sof'><div class='page-head'><h2>Offres / devis</h2><div class='spacer'></div>"+(sofEstDir()?"<button class='btn btn-ghost' style='width:auto;padding:10px 14px;margin-right:6px' onclick='sofConnecteur()'>🔌 Connecteur Claude Offres</button>":"")+(sofBureau()?"<button class='btn' style='width:auto;padding:10px 16px' onclick='sofImporter()'>⇪ Importer une offre (PDF + JSON)</button>":"")+"</div><div class='sof-chips' style='margin-bottom:6px'>"+sofOnglets()+"</div>";
+  m.innerHTML=tete+"<div class='loading'>Chargement…</div></div>";
+  try{ await sssMfaAssurer(); }catch(e){}
+  var r=await db.from('offres_recues').select('id,source,ref_externe,version,etat,total_ttc,total_ht,recu_le,pdf,charge,contact_id,prospect_id,dossier_id').order('recu_le',{ascending:false}).limit(200);
+  if(VIEW!=='offres'||SOF.onglet!=='recues') return;
+  if(r.error){ m.innerHTML=tete+"<div class='empty'>"+esc(r.error.message)+"</div></div>"; return; }
+  var L=r.data||[]; SOF.recues=L;
+  var h=tete+"<div class='sof-mini' style='margin-bottom:8px'>Offres finalisées transmises par Claude Offres ou importées par le bureau, avec leur PDF original. Valider la vente crée ou complète l'affaire (sans doublon) ; rien n'est envoyé au client.</div>";
+  if(!L.length) h+="<div class='sof-card' style='text-align:center'><b>Aucune offre reçue</b><div class='sof-mini'>Importez le PDF et le fichier JSON produits par Claude Offres.</div></div>";
+  h+=L.map(function(o,i){ var c=(o.charge||{}); var st=SOF_RECUE[o.etat]||[o.etat,'#6b7280']; var att=o.etat==='recue'||o.etat==='client_a_confirmer';
+    return "<div class='sof-item' style='cursor:default'><div><b>"+esc(sofNomCli(c.client))+"</b> <span class='sof-mini'>"+esc(o.ref_externe||'')+" · v"+(o.version||1)+"</span><div class='sof-mini'>"+esc(c.titre||'')+" · reçue le "+sofD(o.recu_le)+" · "+esc(o.source==='claude_offres'?'Claude Offres':(o.source==='sss_os_commercial'?'import bureau':o.source||''))+"</div>"
+      +"<div style='display:flex;gap:6px;flex-wrap:wrap;margin-top:6px'>"+(o.pdf&&o.pdf.chemin?"<button class='sof-chip' onclick=\"sssOuvrirPrive('dossiers','"+sssFcJs(o.pdf.chemin)+"')\">📄 PDF</button>":"")
+      +(att&&sofEstDir()?"<button class='sof-chip' style='border-color:#16a34a;color:#16a34a' onclick='sofRecueDecider("+i+",\"accepter\")'>✓ Valider la vente</button><button class='sof-chip' style='border-color:#dc2626;color:#dc2626' onclick='sofRecueDecider("+i+",\"refuser\")'>Refuser</button>":"")+"</div></div>"
+      +"<div style='text-align:right'><b>"+sofChf(o.total_ttc)+" CHF</b><div class='sof-mini'>TTC</div><span class='sof-badge' style='background:"+st[1]+"'>"+esc(st[0])+"</span></div></div>"; }).join('');
+  m.innerHTML=h+"</div>";
+}
+async function sofConnecteur(){
+  try{ await sssMfaAssurer(); }catch(e){}
+  var r=await db.rpc('sss_offres_mcp_adresse'); if(r.error||!r.data){ alert('Adresse indisponible : '+((r.error&&r.error.message)||'')); return; }
+  sssFFenetre('Connecteur Claude Offres',"<div style='font-size:12.5px;line-height:1.6'>À coller <b>une seule fois</b> dans Claude.ai → Paramètres → Connecteurs → « Ajouter un connecteur personnalisé », nom « SSS OS — Offres ». Puis l'activer dans le projet Claude « Offres ».<br><b>Confidentiel</b> : cette adresse contient la clé du connecteur. Ne la colle dans aucune conversation, aucun e-mail, aucun fichier.</div><textarea id='sof-mcp' readonly rows='3' style='width:100%;margin-top:8px;font-size:12px'>"+esc(r.data)+"</textarea><div style='font-size:11.5px;color:var(--text-3);margin-top:6px'>Le connecteur ne peut que déposer une offre finalisée avec son PDF et relire son état : aucun autre accès à SSS OS.</div>",
+    "<button class='sssf-non' onclick=\"var t=document.getElementById('sof-mcp');t.select();document.execCommand('copy');\">Copier</button><button class='sssf-non' onclick='sssFFermer()'>Fermer</button>","Offres reçues");
+}
+async function sofRecueDecider(i,action){ var o=(SOF.recues||[])[i]; if(!o) return; var motif=null;
+  if(action==='accepter'){ if(!confirm('Valider la vente « '+(o.ref_externe||'')+' » ('+sofChf(o.total_ttc)+' CHF TTC) ?\nL\'affaire sera créée ou complétée. Rien n\'est envoyé au client ni à Bexio.')) return; }
+  else { motif=prompt('Motif du refus (facultatif) :',''); if(motif===null) return; }
+  var r=await db.rpc('sss_offre_recue_decider',{p_id:o.id,p_action:action,p_motif:motif||null});
+  if(r.error){ alert(r.error.message); return; } sofRecues(); }
+function sofImporter(){ var inp=document.createElement('input'); inp.type='file'; inp.multiple=true; inp.accept='.pdf,.json,application/pdf,application/json';
+  inp.onchange=async function(){ var F=Array.prototype.slice.call(inp.files||[]); var pdf=F.filter(function(x){ return /\.pdf$/i.test(x.name)||x.type==='application/pdf'; }), js=F.filter(function(x){ return /\.json$/i.test(x.name)||x.type==='application/json'; });
+    if(pdf.length!==1||js.length!==1){ alert('Sélectionnez ensemble le PDF de l\'offre et son fichier JSON (un de chaque).'); return; }
+    var offre; try{ var t=JSON.parse(await js[0].text()); offre=t&&t.offre?t.offre:t; }catch(e){ alert('Fichier JSON illisible : '+e.message); return; }
+    if(!offre||typeof offre!=='object'||!offre.ref_externe){ alert('Le JSON ne contient pas d\'offre (numéro « ref_externe » absent).'); return; }
+    if(pdf[0].size>15*1024*1024){ alert('PDF trop volumineux (15 Mo au maximum).'); return; }
+    var b=new Uint8Array(await pdf[0].arrayBuffer()), bin='', pas=0x8000; for(var k=0;k<b.length;k+=pas) bin+=String.fromCharCode.apply(null,b.subarray(k,k+pas));
+    try{ await sssMfaAssurer(); }catch(e){}
+    var r=await db.functions.invoke('offres-depot',{body:{offre:offre,pdf_base64:btoa(bin),pdf_nom:pdf[0].name}});
+    var d=r.data; if(r.error&&r.error.context&&r.error.context.json){ try{ d=await r.error.context.json(); }catch(e){} }
+    if(!d||!d.ok){ alert('Offre refusée : '+((d&&d.erreur)||(r.error&&r.error.message)||'erreur inconnue')); return; }
+    alert('Offre '+offre.ref_externe+' enregistrée (version '+(d.version||1)+(d.deja?', déjà reçue à l\'identique':'')+') — état : '+(d.etat||'')+(d.dossier?' · dossier '+(d.dossier.code||d.dossier):'')+'.');
+    SOF.onglet='recues'; sofRecues(); };
+  inp.click(); }
 function sofListe(){
   var m=document.getElementById('main'); if(!m||VIEW!=='offres') return; var L=SOF.liste||[];
   var h="<div class='sof'><div class='page-head'><h2>Offres / devis</h2><div class='spacer'></div><button class='btn' style='width:auto;padding:10px 16px' onclick='sofNouvelle()'>＋ Créer une offre</button></div>";
-  if(SOF.dir) h+="<div class='sof-chips' style='margin-bottom:6px'>"+[['offres','Toutes les offres'],['catalogue','Catalogue de vente'],['paiements','Conditions de paiement'],['descriptions','Descriptions produits']].map(function(t){ return "<button class='sof-chip"+(SOF.onglet===t[0]?' on':'')+"' onclick=\"SOF.onglet='"+t[0]+"';"+(t[0]==='offres'?'renderOffres()':'sofDirParam()')+"\">"+t[1]+"</button>"; }).join('')+"</div>";
+  if(SOF.dir) h+="<div class='sof-chips' style='margin-bottom:6px'>"+sofOnglets()+"</div>";
   var att=L.filter(function(o){ return o.statut==='a_valider'; });
   if(SOF.dir&&att.length) h+="<div class='sof-alerte'><b>"+att.length+" offre(s) à valider</b> — ouvre-les pour décider.</div>";
   if(!L.length) h+="<div class='sof-card' style='text-align:center'><div style='font-size:34px'>📝</div><b>Aucune offre pour l'instant</b><div class='sof-mini' style='margin-top:4px'>Crée ta première offre : client → solution → prix → aperçu PDF → finaliser.</div></div>";
@@ -8851,11 +8941,17 @@ function sofCfg(){ var p=SOF.o.projet; return p==='pv'?'pv':p==='pv_batterie'?'p
 function sofTechs(){ var c=sofCfg(); var vu={}, out=[]; sofLignesTarif().forEach(function(l){ if(l.config===c&&!vu[l.technologie]){ vu[l.technologie]=1; out.push([l.technologie,l.technologie_lib]); } }); return out; }
 function sofCaps(){ var c=sofCfg(), t=SOF.o._sel.tech, vu={}, out=[]; sofLignesTarif().forEach(function(l){ if(l.config===c&&l.technologie===t){ var k=l.capacite_kwh==null?'?':''+Number(l.capacite_kwh); if(!vu[k]){ vu[k]=1; out.push(k); } } }); return out.sort(function(a,b){ return (Number(a)||99)-(Number(b)||99); }); }
 function sofNs(){ var c=sofCfg(), t=SOF.o._sel.tech, vu={}, out=[]; sofLignesTarif().forEach(function(l){ if(l.config===c&&l.technologie===t&&!vu[l.nb_panneaux]){ vu[l.nb_panneaux]=1; out.push(l.nb_panneaux); } }); return out.sort(function(a,b){ return a-b; }); }
+/* 0111 : jusqu'à 41 tailles (10 → 50 panneaux) → − / liste / + au lieu d'une rangée de boutons */
+function sofPanChoix(N,cur){ if(N.length<=12) return "<div class='sof-chips'>"+N.map(function(n){ return "<button class='sof-chip"+(cur===n?' on':'')+"' onclick='sofSet(\"n\","+n+")'>"+n+"<small>"+(n*0.49).toFixed(2)+" kWc</small></button>"; }).join('')+"</div>";
+  var i=N.indexOf(cur), av=i>0?N[i-1]:null, ap=i>=0&&i<N.length-1?N[i+1]:null, st='display:flex;gap:7px;align-items:center;max-width:460px';
+  return "<div style='"+st+"'><button class='sof-chip' style='min-width:52px;font-size:20px'"+(av==null?' disabled':" onclick='sofSet(\"n\","+av+")'")+" aria-label='Un panneau de moins'>−</button>"
+    +"<select aria-label='Nombre de panneaux' style='flex:1 1 auto;min-height:44px;font-size:16px;padding:6px 10px;border:1.5px solid var(--line);border-radius:12px;background:transparent;color:inherit' onchange='sofSet(\"n\",Number(this.value))'>"+N.map(function(n){ return "<option value='"+n+"'"+(cur===n?' selected':'')+">"+n+" panneaux · "+(n*0.49).toFixed(2)+" kWc</option>"; }).join('')+"</select>"
+    +"<button class='sof-chip' style='min-width:52px;font-size:20px'"+(ap==null?' disabled':" onclick='sofSet(\"n\","+ap+")'")+" aria-label='Un panneau de plus'>+</button></div>"; }
 function sofLigneSel(){ var c=sofCfg(), s=SOF.o._sel; if(!c||!s.tech) return null;
   return sofLignesTarif().filter(function(l){ return l.config===c&&l.technologie===s.tech&&(c==='pv'||(''+(l.capacite_kwh==null?'?':Number(l.capacite_kwh)))===s.cap)&&(c==='bat'||l.nb_panneaux===s.n); })[0]||null; }
 function sofNormSel(){ var o=SOF.o, s=o._sel, T=sofTechs(); if(!sofCfg()){ o.tarif=null; return; }
   if(!T.some(function(t){ return t[0]===s.tech; })) s.tech=T.length?T[0][0]:null;
-  if(sofCfg()!=='pv'){ var C=sofCaps(); if(C.indexOf(s.cap)<0) s.cap=C[0]||''; }
+  if(sofCfg()!=='pv'){ var C=sofCaps(); if(C.indexOf(s.cap)<0){ var cible=Number(s.cap)||12, best=null; C.forEach(function(k){ var v=Number(k); if(isFinite(v)&&(best===null||Math.abs(v-cible)<Math.abs(Number(best)-cible))) best=k; }); s.cap=best!==null?best:(C[0]||''); } }
   if(sofCfg()!=='bat'){ var N=sofNs(); if(N.indexOf(s.n)<0) s.n=N.indexOf(10)>=0?10:(N[0]||10); }
   var l=sofLigneSel(); if(!l){ o.tarif=null; return; }
   if(!o.tarif||o.tarif.ligne_id!==l.id) o.tarif={ligne_id:l.id,prix_ttc:l.valide?Number(l.prix_conseille_bas_ttc):null,echafaudage:(o.tarif&&o.tarif.echafaudage&&o.tarif.echafaudage.choix)||((o.tarif&&typeof o.tarif.echafaudage==='string')?o.tarif.echafaudage:'0')};
@@ -8881,7 +8977,7 @@ function sofPeindre(){
   if(sofCfg()){ var T=sofTechs(), l=sofLigneSel(), s=o._sel;
     h+="<div class='sof-card'><h3>🏷 Solution Tarifs SSS</h3><div class='sof-lbl'>Marque</div><div class='sof-chips'>"+T.map(function(t){ return "<button class='sof-chip"+(s.tech===t[0]?' on':'')+"' onclick=\"sofSet('tech','"+t[0]+"')\">"+esc(t[1])+"</button>"; }).join('')+"</div>";
     if(sofCfg()!=='pv') h+="<div class='sof-lbl'>Capacité</div><div class='sof-chips'>"+sofCaps().map(function(k){ return "<button class='sof-chip"+(s.cap===k?' on':'')+"' onclick=\"sofSet('cap','"+k+"')\">🔋 "+(k==='?'?'à confirmer':k+' kWh')+"</button>"; }).join('')+"</div>";
-    if(sofCfg()!=='bat') h+="<div class='sof-lbl'>Panneaux MaviWatt PULSE 490 W</div><div class='sof-chips'>"+sofNs().map(function(n){ return "<button class='sof-chip"+(s.n===n?' on':'')+"' onclick='sofSet(\"n\","+n+")'>"+n+"<small>"+(n*0.49).toFixed(2)+" kWc</small></button>"; }).join('')+"</div>";
+    if(sofCfg()!=='bat') h+="<div class='sof-lbl'>Panneaux MaviWatt PULSE 490 W</div>"+sofPanChoix(sofNs(),s.n);
     if(l){ h+="<div class='sof-ligne' style='margin-top:12px'><div class='t'>"+esc(l.technologie_lib+' · '+l.libelle)+"</div><div class='d'>"+esc((l.produits||[]).map(function(p){ return (p.quantite?p.quantite+' × ':'')+p.marque+' '+p.reference; }).join(' · '))+"</div>";
       if(!l.valide) h+="<div class='sof-feu' style='background:#6b7280'>"+esc(l.message||'Tarif à confirmer par la direction')+"</div>";
       else { var pr=o.tarif&&o.tarif.prix_ttc, f=SOF_FEU[sofFeu(pr,Number(l.prix_min_ttc),Number(l.prix_conseille_bas_ttc))];
@@ -8981,14 +9077,37 @@ async function sofFinaliser(btn){ var d=await sofSauver(btn,true); if(!d) return
   if(d.validation&&d.validation.requise&&d.statut!=='valide'){ alert('Validation direction requise avant de finaliser.'); return; }
   if(!confirm('Finaliser l\'offre ?\n\nUn numéro définitif lui est attribué et elle ne pourra plus être modifiée.')) return;
   var f=await sssAgir(null,function(){ return db.rpc('sss_offre_finaliser',{p_id:d.id}); },{succes:function(x){ return 'Offre '+x.numero+' finalisée ✓'; }});
-  if(f){ SOF.o=f; sofDetail(); sofPdf(f,false); } }
+  if(f){ SOF.o=f; sofDetail(); var p=sofPdf(f,false); sofTransmettre(f,p); } }
+/* Directive n°8 : une offre finalisée dans le moteur des commerciaux suit la même chaîne que Claude Offres :
+   réception (offres-depot, source « sss_os_commercial ») → prospect et dossier client → PDF original enregistré →
+   dossier Dropbox ; la vente est ensuite validée par la direction dans « Offres reçues » (affaire, démarches, dossier technique). */
+async function sofTransmettre(o,p){
+  try{
+    if(!p||!p.doc) throw new Error('PDF indisponible');
+    var L=sofPdfLignes(o), c=o.client||{}, T=o.totaux||{}, t=o.tarif||{};
+    var proj={pv:'pv',pv_bat:'pv_batterie',pv_batterie:'pv_batterie',bat:'batterie',batterie:'batterie',borne:'borne',pac:'pac',electricite:'electricite'}[o.projet||t.config]||'personnalise';
+    var offre={schema_version:'1',ref_externe:o.numero,projet:proj,titre:o.titre||'',date_offre:o.date_offre||null,
+      client:{nom:c.nom||'',prenom:c.prenom||'',societe:c.societe||'',email:c.email||'',telephone:c.telephone||'',adresse:c.adresse||'',npa:c.npa||'',localite:c.localite||''},
+      contact_id:o.contact_id||undefined,prospect_id:o.prospect_id||undefined,
+      lignes:L.map(function(x){ return {designation:x.t,quantite:x.q,unite:x.u,prix_unitaire_ttc:x.pu,tva_pct:x.tva}; }),
+      remise_ttc:Number(o.remise_ttc||T.remise_ttc||0),total_ttc:Number(T.total_ttc),paiement:(o.paiement||{}).code,
+      technique:{module:t.module||null,nb_panneaux:t.nb_panneaux||null,kwc:t.kwc||null,produits:t.produits||null},
+      chantier:o.chantier||undefined,validite_jours:o.validite_jours||30};
+    var b64=p.doc.output('datauristring').split(',')[1];
+    var r=await db.functions.invoke('offres-depot',{body:{offre:offre,pdf_base64:b64,pdf_nom:p.nom}});
+    if(r.error){ var tx=''; try{ tx=await r.error.context.text(); }catch(e){} throw new Error(tx||r.error.message); }
+    var d=r.data||{}; if(!d.ok) throw new Error((d.erreurs||[d.erreur||'refus']).join(' · '));
+    sssToast('Offre '+o.numero+' enregistrée dans SSS OS'+(d.dossier?' — dossier '+d.dossier:'')+' ✓',true);
+  }catch(e){ alert("L'offre est finalisée, mais son enregistrement automatique dans SSS OS a échoué :\n"+(e.message||e)+"\n\nRéessaie avec « Réenregistrer dans SSS OS » sur la fiche de l'offre."); }
+}
+async function sofRetransmettre(btn){ var o=SOF.o; if(!o||!o.numero) return; var p=sofPdf(o,false); await sofTransmettre(o,p); }
 
 /* ======================= OFFRE FINALISÉE (détail) ======================= */
 function sofDetail(){ var m=document.getElementById('main'); if(!m) return; sofCss(); var o=SOF.o, st=o.expiree?['Expirée','#9ca3af']:(SOF_STATUT[o.statut]||[o.statut,'#6b7280']);
   var h="<div class='sof'><div class='page-head'><button class='iconbtn' onclick='renderOffres()' style='margin-right:8px'>←</button><h2 style='display:inline'>Offre "+esc(o.numero||'')+"</h2><div class='spacer'></div><span class='sof-badge' style='background:"+st[1]+"'>"+esc(st[0])+"</span></div>"
     +"<div class='sof-card'><b style='font-size:17px'>"+esc(sofNomCli(o.client))+"</b><div class='sof-mini'>"+esc(o.titre||'')+"</div><div style='font-size:24px;font-weight:900;margin-top:8px'>"+sofChf(o.totaux&&o.totaux.total_ttc)+" CHF TTC</div>"
     +"<div class='sof-mini'>Offre du "+sofD(o.date_offre)+" · valable jusqu'au "+sofD(o.valable_jusqu)+"</div></div>"
-    +"<button class='sof-btn n' onclick='sofPdf(SOF.o,false)'>📄 Télécharger le PDF</button>";
+    +"<button class='sof-btn n' onclick='sofPdf(SOF.o,false)'>📄 Télécharger le PDF</button><button class='sof-btn n' onclick='sofRetransmettre(this)'>⇪ Réenregistrer dans SSS OS</button>";
   (o.fiches||[]).forEach(function(f){ h+="<button class='sof-btn' onclick=\"sstOuvrirFiche('"+esc(f.chemin||'').replace(/'/g,"\\'")+"')\">📎 "+esc(f.nom)+"</button>"; });
   if(o.statut==='finalise') h+="<button class='sof-btn p' onclick=\"sofStatut(this,'envoye')\">📨 Marquer comme envoyée au client</button>";
   if(o.statut==='finalise'||o.statut==='envoye') h+="<div class='sof-g2'><button class='sof-btn p' onclick=\"sofStatut(this,'accepte')\">✅ Acceptée</button><button class='sof-btn' style='color:#dc2626' onclick=\"sofStatut(this,'refuse')\">❌ Refusée</button></div>";
@@ -9087,12 +9206,13 @@ function sofPdf(o,apercu){
     if(apercu){ doc.setFont('helvetica','bold'); col(ACC); txt('APERÇU — document non contractuel',M,H-4); } }
   var nom=(apercu?'APERCU_':'')+'Offre_'+(o.numero||'brouillon')+'_'+sofNomCli(c).replace(/[^a-z0-9]+/gi,'_')+'.pdf';
   try{ var url=doc.output('bloburl'); var w=window.open(url,'_blank'); if(!w) doc.save(nom); }catch(e){ doc.save(nom); }
+  return {doc:doc, nom:nom};
 }
 
 /* ========================== DIRECTION : paramètres ========================== */
 async function sofDirParam(){ var m=document.getElementById('main'); if(!m) return; sofCss(); if(!(await sssMfaAssurer())) return;
   var r=await db.rpc('sss_offre_contexte'); if(r.error){ alert(r.error.message); return; } SOF.ctx=r.data||{};
-  var X=SOF.ctx, h="<div class='sof'><div class='page-head'><h2>Offres / devis</h2></div><div class='sof-chips' style='margin-bottom:6px'>"+[['offres','Toutes les offres'],['catalogue','Catalogue de vente'],['paiements','Conditions de paiement'],['descriptions','Descriptions produits']].map(function(t){ return "<button class='sof-chip"+(SOF.onglet===t[0]?' on':'')+"' onclick=\"SOF.onglet='"+t[0]+"';"+(t[0]==='offres'?'renderOffres()':'sofDirParam()')+"\">"+t[1]+"</button>"; }).join('')+"</div>";
+  var X=SOF.ctx, h="<div class='sof'><div class='page-head'><h2>Offres / devis</h2></div><div class='sof-chips' style='margin-bottom:6px'>"+sofOnglets()+"</div>";
   if(SOF.onglet==='catalogue'){ h+="<button class='sof-btn' onclick='sofDirCat(null)'>＋ Nouvelle prestation</button>"+(X.catalogue||[]).map(function(c,i){ return "<div class='sof-item' onclick='sofDirCat("+i+")'><div><b>"+esc(c.designation)+"</b><div class='sof-mini'>"+esc((SOF_CAT[c.categorie]||c.categorie)+(c.modele?' · '+c.modele:'')+' · /'+c.unite)+"</div></div><div style='text-align:right;font-weight:800'>"+(c.prix_ttc!=null?sofChf(c.prix_ttc)+'<div class=sof-mini>min '+sofChf(c.prix_min_ttc)+'</div>':'<span style="color:#d97706">à définir</span>')+"</div></div>"; }).join(''); }
   if(SOF.onglet==='paiements'){ h+="<button class='sof-btn' onclick='sofDirPay(null)'>＋ Nouveau modèle</button>"+(X.paiements||[]).map(function(p,i){ return "<div class='sof-item' onclick='sofDirPay("+i+")'><div><b>"+esc(p.libelle)+"</b><div class='sof-mini'>"+esc((p.tranches||[]).map(function(t){ return t.pct+' % '+t.libelle; }).join(' · '))+"</div></div></div>"; }).join(''); }
   if(SOF.onglet==='descriptions'){ h+="<button class='sof-btn' onclick='sofDirDesc(null)'>＋ Nouvelle description</button><div class='sof-mini'>Une description est reprise dans le PDF chaque fois que le produit (marque + référence identiques à Tarifs SSS) figure dans une offre.</div>"+(X.descriptions||[]).map(function(d,i){ return "<div class='sof-item' onclick='sofDirDesc("+i+")'><div><b>"+esc(d.marque+' '+d.reference)+"</b><div class='sof-mini'>"+esc((d.titre?d.titre+' — ':'')+d.description)+"</div></div></div>"; }).join(''); }
@@ -19089,12 +19209,45 @@ function calc(){ var pv=+((document.getElementById('fmg-pv')||{}).value||mpv); m
  out+="<div style='color:var(--text-3);font-size:11.5px;margin-top:8px'>"+(mtype==='pv'?"Pose panneaux = ton monteur interne (charge fixe). Ici seul le raccordement est sous-traité.":"Installation batterie sous-traitée. Commission commerciale incluse.")+"</div>";
  var el=document.getElementById('fmg-out'); if(el)el.innerHTML=out;
 }
+async function sssTresoPrev(){
+  var el=document.getElementById('treso-prev'); if(!el) return;
+  var r; try{ r=await db.rpc('sss_tresorerie_previsionnelle'); }catch(e){ return; }
+  if(!r||r.error||!r.data) return;   // réservé à la direction : rien n'est affiché aux autres rôles
+  var d=r.data, E=d.entrees||{}, S=d.sorties||{};
+  var chf=function(v){ return v==null?'montant inconnu':'CHF '+Number(v).toLocaleString('fr-CH',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+  var dt=function(v){ return v?String(v).slice(0,10).split('-').reverse().join('.'):''; };
+  var lig=function(l,lib){ return (l||[]).map(function(x){ return "<div style='display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;border-bottom:1px dashed var(--border,#e5e7eb)'><span>"+esc(lib(x))+(x.provisoire?" <span style='color:#d97706'>(provisoire)</span>":'')+"</span><span style='white-space:nowrap'>"+chf(x.montant)+(x.echeance?" <span style='color:var(--text-3)'>· "+dt(x.echeance)+"</span>":'')+"</span></div>"; }).join(''); };
+  var bloc=function(titre,coul,tot,lignes,note){ return "<details style='flex:1;min-width:230px;background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:10px'><summary style='cursor:pointer;list-style:none'><div style='font-size:11.5px;color:var(--text-3);font-weight:700;text-transform:uppercase'>"+titre+"</div><div style='font-size:18px;font-weight:800;color:"+coul+"'>"+(tot===null?(lignes?'voir le détail':'—'):chf(tot))+"</div>"+(note?"<div style='font-size:11px;color:var(--text-3)'>"+note+"</div>":'')+"</summary><div style='margin-top:6px'>"+(lignes||"<div style='font-size:12px;color:var(--text-3)'>Rien.</div>")+"</div></details>"; };
+  var cli=function(x){ return (x.client||'')+(x.facture?' · '+x.facture:'')+(x.condition?' · '+x.condition:''); }, lb=function(x){ return x.libelle||''; };
+  var inc=function(o){ return o&&o.montants_inconnus?o.montants_inconnus+' montant(s) inconnu(s) non comptés':''; };
+  var h="<div style='margin-bottom:14px'><div style='font-size:13px;font-weight:800;margin-bottom:6px'>Trésorerie prévisionnelle au "+dt(d.au)+"</div>"
+   +"<div style='font-size:11.5px;color:var(--text-3);margin-bottom:8px'>"+esc(d.regle||'')+"</div>"
+   +"<div style='font-size:12px;font-weight:700;margin:6px 0'>Entrées (clients)</div><div style='display:flex;gap:8px;flex-wrap:wrap'>"
+   +bloc('Échu (exigible)','#dc2626',E.echu&&E.echu.total,lig(E.echu&&E.echu.lignes,cli))
+   +bloc('À venir','#2563eb',E.a_venir&&E.a_venir.total,lig(E.a_venir&&E.a_venir.lignes,cli))
+   +bloc('Conditionnel (jalons)','#7c3aed',E.conditionnel&&E.conditionnel.total,lig(E.conditionnel&&E.conditionnel.lignes,cli),'dépend du démarrage, de la livraison ou de la mise en service')+"</div>"
+   +"<div style='font-size:12px;font-weight:700;margin:10px 0 6px'>Sorties (fournisseurs, salaires, charges)</div><div style='display:flex;gap:8px;flex-wrap:wrap'>"
+   +bloc('Échu (à payer)','#dc2626',S.echu&&S.echu.total,lig(S.echu&&S.echu.lignes,lb))
+   +bloc('À venir','#2563eb',S.a_venir&&S.a_venir.total,lig(S.a_venir&&S.a_venir.lignes,lb),inc(S.a_venir))
+   +bloc('Conditionnel','#7c3aed',S.conditionnel&&S.conditionnel.total,lig(S.conditionnel&&S.conditionnel.lignes,function(x){ return (x.libelle||'')+(x.condition?' — '+x.condition:''); }),inc(S.conditionnel))
+   +bloc('Réglé / à confirmer','#16a34a',null,lig((S.reglee||[]).concat(S.a_confirmer||[]),function(x){ return (x.type==='a_confirmer'?'À CONFIRMER : ':'RÉGLÉ : ')+(x.libelle||''); }),'montants non estimés')+"</div></div>";
+  el.innerHTML=h;
+  try{
+    var q=await db.rpc('sss_debits_sans_facture',{p_jours:120});
+    if(q&&!q.error&&Array.isArray(q.data)&&q.data.length){
+      var gl={carte:'Carte',paiement:'Paiement','frais_bancaires':'Frais bancaires'};
+      var rows=q.data.map(function(x){ return "<div style='display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;border-bottom:1px dashed var(--border,#e5e7eb)'><span>"+dt(x.date)+" · "+esc((x.contrepartie||x.libelle||'?'))+" <span style='color:var(--text-3)'>("+esc(gl[x.genre]||x.genre)+")</span></span><span style='white-space:nowrap'>"+chf(x.montant)+"</span></div>"; }).join('');
+      var tot=q.data.reduce(function(a,x){ return a+Number(x.montant||0); },0);
+      el.insertAdjacentHTML('beforeend',"<details style='margin:-6px 0 14px;background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:10px'><summary style='cursor:pointer'><b>Débits fournisseurs sans facture</b> — "+q.data.length+" débit(s), "+chf(tot)+" sur 120 jours <span style='font-size:11px;color:var(--text-3)'>(hors salaires, retraits, charges sociales, loyers et leasings : facture à retrouver ou à rattacher)</span></summary><div style='margin-top:6px;max-height:320px;overflow:auto'>"+rows+"</div></details>");
+    }
+  }catch(e){}
+}
 function treso(){ load(); if(!FIN_HYDRATED){ FIN_HYDRATED=true; finPullDB(function(){ var hh=document.querySelector('#main h2'); if(hh && /Tr\u00e9sorerie/.test(hh.textContent||'')) treso(); }); } if(tab==='prev') tab='clients';
  var h="<div class='page-head'><h2>Trésorerie</h2></div>";
  h+="<div style='display:flex;gap:6px;margin-bottom:12px'>"+
   tabBtn('clients','Chantiers')+tabBtn('dettes','Dettes')+"</div>";
- h+="<div id='fin-treso-body'></div>";
- $('#main').innerHTML=h; tresoBody();
+ h+="<div id='treso-prev'></div><div id='fin-treso-body'></div>";
+ $('#main').innerHTML=h; tresoBody(); try{ sssTresoPrev(); }catch(e){}
 }
 function tabBtn(k,l){ return "<button onclick=\"FIN.tab('"+k+"')\" style='cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-weight:600;"+(tab===k?'background:var(--green);color:#fff':'background:var(--card);color:var(--text-3)')+"'>"+l+"</button>"; }
 function tresoBody(){ var el=document.getElementById('fin-treso-body'); if(!el)return;
@@ -21925,7 +22078,40 @@ function libFicheReplace(i){ var f=LIBFILES[i]; if(!f||!f.path)return; var inp=d
 async function libFicheDelete(i){ var f=LIBFILES[i]; if(!f||!f.path)return; if(!confirm('Supprimer « '+f.name+' » de la bibliothèque ?'))return; var ok=await _dbxDel(f.path); if(ok) libFichesLoad(); else alert('Suppression impossible.'); }
 function libFichesAdd(){ var el=document.getElementById('libfiches'); if(!el) return; var path=el.getAttribute('data-path'); pickFiles(true,null).then(async function(fs){ if(!fs.length) return; el.innerHTML="<div style='color:var(--text-3);font-size:12px'>Envoi…</div>"; for(var i=0;i<fs.length;i++){ var f=fs[i]; try{ await db.functions.invoke('dropbox',{body:{action:'upload',path:path+'/'+f.name,b64:_b64buf(await f.arrayBuffer())}}); }catch(e){} } libFichesLoad(); }); }
 let STEPFILES={};
-async function admStepDocsLoad(key){ var el=document.getElementById('stepdocs-'+key); if(!el) return; var folder=el.getAttribute('data-folder'), sub=el.getAttribute('data-sub'); el.innerHTML="<div style='color:var(--text-3);font-size:12px'>Chargement…</div>"; try{ var r=await db.functions.invoke('dropbox',{body:{action:'list',path:'/Clients/'+folder+'/'+sub}}); var d=r&&r.data; var es=(d&&d.ok&&d.entries)||[]; STEPFILES[key]=es; if(!es.length){ el.innerHTML="<div style='color:var(--text-3);font-size:12px'>Aucun document.</div>"; } else { el.innerHTML=es.map(function(f,i){ var img=/\.(jpe?g|png|gif|webp|heic|bmp)$/i.test(f.name); return "<div class='kv' style='align-items:center'><span style='overflow:hidden;text-overflow:ellipsis;flex:1'>"+(img?'🖼️':'📄')+" "+esc(f.name)+"</span><span style='display:flex;gap:4px;flex-shrink:0'><button class='relbtn' onclick=\"previewStepFile('"+key+"',"+i+")\">Voir</button><button class='relbtn' title='Renommer' onclick=\"admStepDocRename('"+key+"',"+i+")\">✎</button><button class='relbtn' title='Remplacer' onclick=\"admStepDocReplace('"+key+"',"+i+")\">↻</button><button class='relbtn' title='Supprimer' onclick=\"admStepDocDelete('"+key+"',"+i+")\">🗑</button></span></div>"; }).join(''); } }catch(e){ el.innerHTML="<div style='color:var(--text-3);font-size:12px'>Indisponible (connecteur Dropbox).</div>"; } try{ if(document.getElementById('libfiches')) libFichesLoad(); }catch(e){} }
+async function sssAffFichesLoad(){ var el=document.getElementById('affiches-me'); if(!el) return; var id=el.getAttribute('data-aff'); var T="<div style='font-size:12px;font-weight:700;color:var(--text-3);margin-bottom:6px'>Fiches du matériel vendu (bibliothèque SSS OS)</div>"; el.innerHTML=T+"<div style='color:var(--text-3);font-size:12px'>Chargement…</div>";
+  var r=await db.rpc('sss_affaire_fiches',{p_affaire:id}); if(!document.body.contains(el)) return; if(r.error){ el.innerHTML=T+"<div style='color:#e5484d;font-size:12px'>"+esc(r.error.message)+"</div>"; return; }
+  var L=Array.isArray(r.data)?r.data:((r.data&&r.data.fiches)||[]);
+  el.innerHTML=T+(L.length?L.map(function(f){ return "<div style='display:flex;justify-content:space-between;gap:8px;align-items:center;padding:4px 0;font-size:12.5px'><span><b>"+esc((f.marque||'')+' '+(f.reference||''))+"</b> <span style='color:var(--text-3)'>"+esc((STF_TYPES&&STF_TYPES[f.type])||f.type||'')+(f.langue?' · '+esc(String(f.langue).toUpperCase()):'')+"</span></span><a href='#' style='color:var(--green);white-space:nowrap' onclick=\"stfOuvrir('"+sssFcJs(f.chemin)+"');return false\">Ouvrir ↗</a></div>"; }).join(''):"<div style='color:var(--text-3);font-size:12px'>Aucune fiche reconnue : le matériel vendu (onduleur, panneaux, lignes de l'offre) ne cite pas encore de référence présente dans la bibliothèque.</div>"); try{ sssAffDossierLoad(id, el); }catch(e){} }
+/* Directive n°8 : planning prévisionnel, démarches administratives et pièces enregistrées, directement dans l'affaire. */
+async function sssAffDossierLoad(id, el){
+  var box=document.createElement('div'); box.style.cssText='margin-top:14px'; el.appendChild(box);
+  var H=function(t){ return "<div style='font-size:12px;font-weight:700;color:var(--text-3);margin:12px 0 6px'>"+t+"</div>"; };
+  var ST={a_faire:['○','#6b7280','à faire'],en_cours:['…','#d97706','en préparation'],prepare:['◐','#2563eb','préparée'],depose:['⇪','#7c3aed','déposée'],accepte:['✓','#16a34a','acceptée'],refuse:['✕','#dc2626','refusée'],fait:['✔','#15803d','terminée'],sans_objet:['–','#9ca3af','sans objet']};
+  var chip=function(st){ var x=ST[st]||ST.a_faire; return "<span title='"+x[2]+"' style='display:inline-block;min-width:18px;font-weight:800;color:"+x[1]+"'>"+x[0]+"</span>"; };
+  var dir=(typeof sofEstDir==='function')&&sofEstDir();
+  var a=null, dm=[], docs=[];
+  try{ var r1=await db.from('affaires').select('suivi').eq('id',id).maybeSingle(); a=r1.data; }catch(e){}
+  try{ var r2=await db.from('affaires_demarches').select('demarche_id,statut,note,reference').eq('affaire_id',id); dm=r2.data||[]; }catch(e){}
+  try{ var r3=await db.from('documents').select('nom,url,section,confidentiel,created_at').eq('affaire_id',id).order('created_at',{ascending:false}); docs=r3.data||[]; }catch(e){}
+  var ref={}; if(dm.length){ try{ var r4=await db.from('ref_demarches').select('id,etape,exigence,autorite').in('id',dm.map(function(x){ return x.demarche_id; })); (r4.data||[]).forEach(function(x){ ref[x.id]=x; }); }catch(e){} }
+  var h='', p=a&&a.suivi&&a.suivi._planning;
+  if(dir){ try{ var rf=await db.rpc('sss_affaire_acomptes',{p_affaire:id}); var F=rf.data; if(F&&!rf.error){ var chf=function(v){ return v==null||v===''?'—':'CHF '+Number(v).toLocaleString('fr-CH',{minimumFractionDigits:2,maximumFractionDigits:2}); }, dt=function(v){ return v?String(v).split('-').reverse().join('.'):''; };
+    var EA={non_demande:['○','#6b7280','acompte non demandé'],sans_acompte:['–','#9ca3af','sans acompte prévu'],prepare_non_envoye:['◐','#d97706','acompte préparé dans Bexio, pas encore envoyé'],recu_banque_facture_brouillon_bexio:['⇩','#7c3aed','acompte reçu en banque — facture encore en brouillon dans Bexio, à émettre et à solder par la direction'],facture_en_attente:['…','#2563eb','acompte facturé, en attente de paiement'],partiellement_paye:['◑','#d97706','acompte partiellement payé'],en_retard:['!','#dc2626','acompte échu non payé'],credit_banque_a_saisir_bexio:['⇩','#7c3aed','crédit bancaire constaté, paiement à saisir dans Bexio'],paye:['✓','#16a34a','acompte payé (Bexio)'],paye_confirme_direction:['✓','#15803d','acompte payé (confirmé par la direction)']};
+    var A=F.acompte||{}, e=EA[A.etat]||EA.non_demande, af=A.facture, t=F.totaux||{};
+    h+=H('Acomptes & factures (Bexio)')+"<div style='display:flex;gap:6px;font-size:12.5px;padding:3px 0'><span style='font-weight:800;color:"+e[1]+"'>"+e[0]+"</span><span><b>"+e[2]+"</b>"+(af?" · "+esc(af.numero||'')+" du "+dt(af.date)+" · "+chf(af.total_ttc)+(Number(af.paye)>0?" · payé "+chf(af.paye)+(af.dernier_paiement?" le "+dt(af.dernier_paiement):''):'')+(Number(af.reste)>0.05&&af.statut!=='brouillon'?" · reste "+chf(af.reste):''):(A.montant_prevu?" · prévu "+chf(A.montant_prevu)+" ("+A.pct_prevu+" %)":''))+(af&&af.banque_verifiee?" <span style='color:#16a34a'>· crédit BCV vérifié "+dt(af.credit_banque&&af.credit_banque.date)+"</span>":'')+"</span></div>"
+      +"<div style='font-size:12px;color:var(--text-2);padding:2px 0'>Vendu "+chf(t.vendu)+" · Facturé "+chf(t.facture)+" · Payé selon Bexio "+chf(t.encaisse_bexio)+" · Crédits bancaires vérifiés "+chf(t.encaisse_banque_verifie)+" · Reste à encaisser "+chf(t.reste_a_encaisser)+" · Reste à facturer "+chf(t.reste_a_facturer)+(Number(t.brouillons)>0?" · Brouillons "+chf(t.brouillons):'')+"</div>"
+      +(F.factures||[]).map(function(x){ return "<div style='font-size:12px;padding:2px 0 2px 22px;color:var(--text-2)'>"+esc(x.numero||'')+" · "+esc(x.titre||'')+" · "+chf(x.total_ttc)+" · "+esc(x.statut||'')+(Number(x.paye)>0?" · payé "+chf(x.paye)+(x.dernier_paiement?" le "+dt(x.dernier_paiement):''):'')+(x.banque_verifiee?" · BCV ✓":'')+(x.retard_jours?" · <b style='color:#dc2626'>"+x.retard_jours+" j de retard</b>":'')+"</div>"; }).join(''); } }catch(e){} }
+  if(p&&Array.isArray(p.jalons)){ h+=H('Planning prévisionnel')+(p.condition?"<div style='font-size:11.5px;color:var(--text-3);margin-bottom:4px'>"+esc(p.condition)+"</div>":'')
+    +p.jalons.map(function(j){ return "<div style='display:flex;gap:6px;font-size:12.5px;padding:3px 0'>"+chip(j.statut)+"<span><b>"+esc(j.quand||'')+"</b> — "+esc(j.quoi||'')+"</span></div>"; }).join(''); }
+  if(dm.length){ var ORD=['subvention','avant_travaux','raccordement','mise_en_service','apres_travaux'], LIB={subvention:'Subvention',avant_travaux:'Avant travaux',raccordement:'Raccordement',mise_en_service:'Mise en service',apres_travaux:'Après travaux'};
+    dm.sort(function(x,y){ var a1=ref[x.demarche_id]||{}, b1=ref[y.demarche_id]||{}; return (ORD.indexOf(a1.etape)-ORD.indexOf(b1.etape))||(x.demarche_id-y.demarche_id); });
+    h+=H('Démarches administratives ('+dm.filter(function(x){ return x.statut==='fait'||x.statut==='accepte'; }).length+'/'+dm.length+' acceptées ou terminées)')+dm.map(function(x){ var d=ref[x.demarche_id]||{}; var sel=dir?" <select style='font-size:11px;margin-left:4px' onchange=\"sssDemarcheMaj('"+id+"',"+x.demarche_id+",this)\">"+Object.keys(ST).map(function(k){ return "<option value='"+k+"'"+(k===x.statut?' selected':'')+">"+ST[k][2]+"</option>"; }).join('')+"</select>":" <span style='font-size:11px;color:var(--text-3)'>"+(ST[x.statut]||ST.a_faire)[2]+"</span>"; return "<div style='display:flex;gap:6px;font-size:12.5px;padding:3px 0'>"+chip(x.statut)+"<span><b>"+esc(LIB[d.etape]||d.etape||'')+"</b> · "+esc(d.exigence||('Démarche '+x.demarche_id))+(d.autorite?" <span style='color:var(--text-3)'>("+esc(d.autorite)+")</span>":'')+sel+(x.reference?" <span style='font-size:11px;color:var(--text-3)'>· "+esc(x.reference)+"</span>":'')+(x.note?"<div style='font-size:11.5px;color:var(--text-3)'>"+esc(x.note)+"</div>":'')+"</span></div>"; }).join(''); }
+  if(docs.length){ h+=H('Pièces enregistrées dans SSS OS ('+docs.length+')')+docs.map(function(d,i){ return "<div style='display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:3px 0'><span>"+(d.confidentiel?'🔒 ':'📄 ')+esc(d.nom||'')+(d.section?" <span style='color:var(--text-3)'>· "+esc(d.section)+"</span>":'')+"</span><a href='#' style='color:var(--green);white-space:nowrap' onclick=\"sssAffDocOuvrir('"+sssFcJs(d.url)+"');return false\">Ouvrir ↗</a></div>"; }).join(''); }
+  box.innerHTML=h;
+}
+async function sssDemarcheMaj(aff,dem,sel){ var note=prompt('Note (facultatif) : référence de dépôt, décision reçue…','')||null; sel.disabled=true; var r=await db.rpc('sss_affaire_demarche_maj',{p_affaire:aff,p_demarche:dem,p_statut:sel.value,p_note:note}); sel.disabled=false; if(r.error){ alert(r.error.message); } else { try{ sssToast('Démarche mise à jour ✓',true); }catch(e){} var el=document.getElementById('affiches-me'); if(el) sssAffFichesLoad(); } }
+async function sssAffDocOuvrir(chemin){ var w=window.open('','_blank'); try{ var r=await db.storage.from('chantiers').createSignedUrl(chemin,600); if(r.error) throw r.error; if(w) w.location=r.data.signedUrl; else location.href=r.data.signedUrl; }catch(e){ if(w) w.close(); alert('Document inaccessible : '+(e.message||e)); } }
+async function admStepDocsLoad(key){ if(key==='me'){ try{ sssAffFichesLoad(); }catch(e){} } var el=document.getElementById('stepdocs-'+key); if(!el) return; var folder=el.getAttribute('data-folder'), sub=el.getAttribute('data-sub'); el.innerHTML="<div style='color:var(--text-3);font-size:12px'>Chargement…</div>"; try{ var r=await db.functions.invoke('dropbox',{body:{action:'list',path:'/Clients/'+folder+'/'+sub}}); var d=r&&r.data; var es=(d&&d.ok&&d.entries)||[]; STEPFILES[key]=es; if(!es.length){ el.innerHTML="<div style='color:var(--text-3);font-size:12px'>Aucun document.</div>"; } else { el.innerHTML=es.map(function(f,i){ var img=/\.(jpe?g|png|gif|webp|heic|bmp)$/i.test(f.name); return "<div class='kv' style='align-items:center'><span style='overflow:hidden;text-overflow:ellipsis;flex:1'>"+(img?'🖼️':'📄')+" "+esc(f.name)+"</span><span style='display:flex;gap:4px;flex-shrink:0'><button class='relbtn' onclick=\"previewStepFile('"+key+"',"+i+")\">Voir</button><button class='relbtn' title='Renommer' onclick=\"admStepDocRename('"+key+"',"+i+")\">✎</button><button class='relbtn' title='Remplacer' onclick=\"admStepDocReplace('"+key+"',"+i+")\">↻</button><button class='relbtn' title='Supprimer' onclick=\"admStepDocDelete('"+key+"',"+i+")\">🗑</button></span></div>"; }).join(''); } }catch(e){ el.innerHTML="<div style='color:var(--text-3);font-size:12px'>Indisponible (connecteur Dropbox).</div>"; } try{ if(document.getElementById('libfiches')) libFichesLoad(); }catch(e){} }
 function previewStepFile(key,i){ var f=(STEPFILES[key]||[])[i]; if(f) previewFile(f.link,f.name); }
 async function admStepDocRename(key,i){ var f=(STEPFILES[key]||[])[i]; if(!f||!f.path)return; var ext=f.name.lastIndexOf('.')>0?f.name.slice(f.name.lastIndexOf('.')):''; var base=ext?f.name.slice(0,-ext.length):f.name; var nv=prompt('Nouveau nom :',base); if(nv===null)return; nv=(''+nv).trim(); if(!nv)return; var ok=await _dbxMove(f.path,_admParent(f.path)+'/'+nv+ext); if(ok) admStepDocsLoad(key); else alert('Renommage impossible.'); }
 function admStepDocReplace(key,i){ var f=(STEPFILES[key]||[])[i]; if(!f||!f.path)return; var inp=document.createElement('input'); inp.type='file'; inp.onchange=async function(){ if(!inp.files||!inp.files[0])return; var b=await _fileB64(inp.files[0]); var ok=await _dbxUp(f.path,b); if(ok) admStepDocsLoad(key); else alert('Remplacement impossible.'); }; inp.click(); }
@@ -22010,7 +22196,7 @@ function admStepCore(a,key){
     var docs="<div style='font-size:12px;color:var(--text-3);margin:8px 0 4px;font-weight:700'>Documents nécessaires</div>"+(cant?"<div style='font-size:12.5px;margin-bottom:6px'>• "+dem[cant]+"</div>":"")+(MEFORMS[cant]?"<div style='margin:6px 0'><a class='btn-out' style='text-decoration:none;padding:6px 12px;display:inline-block' href='"+MEFORMS[cant].u+"' download='"+MEFORMS[cant].n+"'>\u2b07 Télécharger le formulaire "+cant+"</a></div>":"")+"<div style='font-size:12.5px;line-height:1.7'>• Carte cadastrale → <a href='https://map.geo.admin.ch' target='_blank' style='color:var(--green)'>geo.admin.ch</a><br>• Lettre de procuration → dossier client (Dropbox)<br>• Designer → <a href='https://designer.solaredge.com/' target='_blank' style='color:var(--green)'>SolarEdge Designer</a><br>• Fiches techniques (panneau, onduleur, structure) → à fournir</div>";
     var chk=admChk(id,key,'demande','Demande (canton) remplie',d)+admChk(id,key,'cadastre','Carte cadastrale',d)+admChk(id,key,'proc','Lettre de procuration',d)+admChk(id,key,'designer','Designer SolarEdge',d)+admChk(id,key,'fiches','Fiches techniques',d)+admChk(id,key,'envoye','Dossier envoyé à la commune',d);
     var lib="<div style='border-top:1px solid var(--line);margin-top:10px;padding-top:8px'><div style='font-size:12px;font-weight:700;color:var(--text-3);margin-bottom:6px'>Fiches techniques (bibliothèque commune)</div><div id='libfiches' data-path='/Ressources/Fiches techniques'><div style='color:var(--text-3);font-size:12px'>…</div></div><button class='relbtn' style='margin-top:6px' onclick=\"libFichesAdd()\">+ Ajouter / mettre à jour une fiche</button></div>";
-    return sel+docs+chk+lib+admNote(id,key,d);
+    return sel+docs+chk+"<div id='affiches-me' data-aff='"+id+"' style='border-top:1px solid var(--line);margin-top:10px;padding-top:8px'></div>"+lib+admNote(id,key,d);
   }
   if(key==='pronovo'){
     var l="<div style='margin-bottom:6px'><a href='https://kundenportal.pronovo.ch/fr_CH/web/login' target='_blank' style='color:var(--green)'>Ouvrir le portail Pronovo →</a></div>";
