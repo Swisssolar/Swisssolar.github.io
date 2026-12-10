@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- deploy-marker: pub-20261210143512-73cc8dd -->
+<!-- deploy-marker: pub-20261210175829-955e886 -->
 <html lang="fr">
 <head>
 <meta name="robots" content="noindex,nofollow,noarchive">
@@ -9588,43 +9588,76 @@ async function sresTuileOffres(D){ if(!document.getElementById('sres-ca-mois')) 
     +"</div>";
   var t=document.getElementById('sres-offres-tuile'); if(t) t.outerHTML=h; else ca.insertAdjacentHTML('afterend',h); }
 
-/* clic sur un chiffre « Offres envoyées » : détail de chaque offre (client, montant TTC, date d'envoi, commercial, où elle en est aujourd'hui).
-   Mêmes données et mêmes droits que la page Résultats commerciaux (sss_com_synthese) : une commerciale ne voit que ses offres, lecture seule = lecture seule. */
-var SRES_OV={mode:'mois',n:0};
+/* clic sur un chiffre « Offres envoyées » : TOUTES les offres envoyées de l'équipe (0114 sss_com_offres_equipe), nominatif.
+   Onglets par personne (« Mes offres », chaque commercial, toute l'équipe) + filtre « À relancer » : chacun relance SES clients.
+   Coordonnées du client et bouton « Ouvrir » seulement pour ses propres offres (ou la direction). Sans 0114 : ancien affichage (synthèse). */
+var SRES_OV={mode:'mois',qui:null,relance:false,n:0};
+function sresOvQui(q){ SRES_OV.qui=q; sresOffresVoir(); }
+function sresOvRelance(){ SRES_OV.relance=!SRES_OV.relance; sresOffresVoir(); }
 async function sresOffresVoir(mode){
-  try{ sssCss(); }catch(_e){} var tok=++SRES_OV.n; if(mode) SRES_OV.mode=mode; var M=SRES_OV.mode, n=new Date(), P, grain='semaine';
+  try{ sssCss(); }catch(_e){} var tok=++SRES_OV.n; if(mode) SRES_OV.mode=mode; var M=SRES_OV.mode, n=new Date(), P;
   var surRes=typeof VIEW!=='undefined'&&VIEW==='resultats_com'&&typeof sresPeriode==='function';
   if(M==='periode'&&!surRes) M=SRES_OV.mode='mois';
-  if(M==='periode'){ P=sresPeriode(); grain='mois'; }
-  else if(M==='attente'||M==='toutes'){ var d0=new Date(n); d0.setDate(d0.getDate()-3650); P={du:sresYmd(d0),au:sresYmd(n),lib:M==='attente'?'en attente de réponse, toutes dates':'toutes dates'}; grain='annee'; }
-  else { P={du:sresYmd(new Date(n.getFullYear(),n.getMonth(),1)),au:sresYmd(new Date(n.getFullYear(),n.getMonth()+1,0)),lib:n.toLocaleDateString('fr-CH',{month:'long',year:'numeric'})}; }
-  var com=surRes&&SRES.com?SRES.com:null;
-  var puce=function(k,t){ return "<button class='"+(M===k?'btn':'relbtn')+"' style='width:auto;min-height:40px;padding:7px 12px' onclick=\"sresOffresVoir('"+k+"')\">"+t+"</button>"; };
+  if(M==='periode') P=sresPeriode();
+  else if(M==='attente') P={du:null,au:null,lib:'en attente de réponse, toutes dates'};
+  else if(M==='toutes') P={du:null,au:null,lib:'toutes dates'};
+  else P={du:sresYmd(new Date(n.getFullYear(),n.getMonth(),1)),au:sresYmd(new Date(n.getFullYear(),n.getMonth()+1,0)),lib:n.toLocaleDateString('fr-CH',{month:'long',year:'numeric'})};
+  var puce=function(k,t,on,clic){ return "<button class='"+(on?'btn':'relbtn')+"' style='width:auto;min-height:40px;padding:7px 12px' onclick=\""+clic+"\">"+t+"</button>"; };
   var tete="<div style='display:flex;align-items:center;gap:8px;margin-bottom:10px'><h3 style='margin:0;flex:1'>📨 Offres envoyées</h3><button class='relbtn' style='min-height:40px;width:auto' onclick='sssSheetFermer()'>✕</button></div>"
-    +"<div class='ssc-chips' style='margin-bottom:6px'>"+(surRes?puce('periode','Période affichée'):'')+puce('mois','Ce mois')+puce('attente','En attente de réponse')+puce('toutes','Toutes')+"</div>"
-    +"<div style='font-size:12.5px;color:var(--text-3);margin-bottom:8px;text-transform:none'>"+esc(P.lib.charAt(0).toUpperCase()+P.lib.slice(1))+"</div>";
-  sssSheet(tete+"<div style='padding:18px 0;color:var(--text-3)'>Chargement…</div>");
-  var r=await db.rpc('sss_com_synthese',{p_du:P.du,p_au:P.au,p_grain:grain,p_commercial:com});
+    +"<div class='ssc-chips' style='margin-bottom:6px'>"+(surRes?puce('periode','Période affichée',M==='periode',"sresOffresVoir('periode')"):'')+puce('mois','Ce mois',M==='mois',"sresOffresVoir('mois')")+puce('attente','En attente de réponse',M==='attente',"sresOffresVoir('attente')")+puce('toutes','Toutes',M==='toutes',"sresOffresVoir('toutes')")+"</div>";
+  var sousTitre="<div style='font-size:12.5px;color:var(--text-3);margin-bottom:8px'>"+esc(P.lib.charAt(0).toUpperCase()+P.lib.slice(1))+"</div>";
+  if(!document.getElementById('ssc-sheet')||!SRES_OV.affiche) sssSheet(tete+sousTitre+"<div style='padding:18px 0;color:var(--text-3)'>Chargement…</div>");
+  SRES_OV.affiche=true;
+  var r=await db.rpc('sss_com_offres_equipe',{p_du:P.du,p_au:P.au,p_attente:M==='attente'}), D, ancien=false;
   if(tok!==SRES_OV.n||!document.getElementById('ssc-sheet')) return;
-  if(r.error){ sssSheet(tete+"<div class='msg err' style='display:block'>"+esc(r.error.message)+"</div>"); return; }
-  var D=r.data||{}, lec=!D.direction&&await sresLecteur(), voit=!!D.direction||lec;
+  if(r.error&&/sss_com_offres_equipe|function|schema cache/i.test(r.error.message||'')){   /* 0114 pas encore en place : ancien affichage */
+    var d0=new Date(n); d0.setDate(d0.getDate()-3650);
+    var r2=await db.rpc('sss_com_synthese',{p_du:P.du||sresYmd(d0),p_au:P.au||sresYmd(n),p_grain:P.du?'mois':'annee',p_commercial:surRes&&SRES.com?SRES.com:null});
+    if(tok!==SRES_OV.n||!document.getElementById('ssc-sheet')) return;
+    if(r2.error){ sssSheet(tete+sousTitre+"<div class='msg err' style='display:block'>"+esc(r2.error.message)+"</div>"); return; }
+    var lec0=!r2.data.direction&&await sresLecteur(); ancien=true;
+    D={direction:!!r2.data.direction,moi:(typeof ME!=='undefined'&&ME?ME.id:null),commerciaux:[],offres:(r2.data.offres||[]).filter(function(x){ return M!=='attente'||x.resultat==='devis_envoye'; }).map(function(x){ x.peut=!lec0; return x; })};
+  } else if(r.error){ sssSheet(tete+sousTitre+"<div class='msg err' style='display:block'>"+esc(r.error.message)+"</div>"); return; }
+  else D=r.data||{};
   if(tok!==SRES_OV.n||!document.getElementById('ssc-sheet')) return;
-  var L=(D.offres||[]).slice(); if(M==='attente') L=L.filter(function(x){ return x.resultat==='devis_envoye'; });
-  var tot=L.reduce(function(s,x){ return s+Number(x.offre_montant_ttc||0); },0), sansMt=L.filter(function(x){ return x.offre_montant_ttc==null; }).length;
+  var moi=D.moi, TOUT=D.offres||[], COMS=D.commerciaux||[], mesNb=TOUT.filter(function(x){ return x.commercial_id===moi; }).length;
+  if(SRES_OV.qui==null) SRES_OV.qui=(surRes&&SRES.com)?SRES.com:(!D.direction&&mesNb?'moi':'tous');
+  var Q=SRES_OV.qui; if(Q!=='tous'&&Q!=='moi'&&!COMS.some(function(c){ return c.id===Q; })) Q='tous'; if(Q==='moi'&&!mesNb&&!ancien) Q='tous';
+  var duQui=function(x){ return Q==='tous'||ancien?true:Q==='moi'?x.commercial_id===moi:x.commercial_id===Q; };
+  var L=TOUT.filter(duQui); var nbRel=L.filter(function(x){ return x.relance_due; }).length; if(SRES_OV.relance) L=L.filter(function(x){ return x.relance_due; });
+  var stat=function(A){ return {nb:A.length,mt:A.reduce(function(s,x){ return s+Number(x.offre_montant_ttc||0); },0),rel:A.filter(function(x){ return x.relance_due; }).length}; };
+  var prenom=function(s){ return String(s||'—').split(' ')[0]; };
+  var h=tete;
+  if(!ancien){ h+="<div class='ssc-chips' style='margin-bottom:6px'>"+(mesNb||!D.direction?puce('moi','👤 Mes offres ('+mesNb+')',Q==='moi',"sresOvQui('moi')"):'')
+      +COMS.filter(function(c){ return c.id!==moi; }).map(function(c){ var s=stat(TOUT.filter(function(x){ return x.commercial_id===c.id; })); return puce(c.id,esc(prenom(c.nom))+' ('+s.nb+')',Q===c.id,"sresOvQui('"+c.id+"')"); }).join('')
+      +puce('tous','👥 Toute l’équipe ('+TOUT.length+')',Q==='tous',"sresOvQui('tous')")
+      +puce('rel','⏰ À relancer ('+nbRel+')',SRES_OV.relance,'sresOvRelance()')+"</div>"; }
+  h+=sousTitre;
+  var S=stat(L), sansMt=L.filter(function(x){ return x.offre_montant_ttc==null; }).length;
   var parStatut={}; L.forEach(function(x){ var k=x.libelle||x.resultat||'—'; parStatut[k]=parStatut[k]||{nb:0,c:sresCoul(x.resultat)}; parStatut[k].nb++; });
-  var h=tete+"<div class='card' style='padding:10px 14px;margin-bottom:10px;text-align:left;border-left:4px solid #8a5cf6'><div style='display:flex;align-items:baseline;gap:10px;flex-wrap:wrap'><b style='font-size:20px;color:#8a5cf6'>"+sresChf(tot)+" CHF TTC</b><span style='font-size:13.5px'>"+L.length+" offre"+(L.length>1?'s':'')+"</span></div>"
+  h+="<div class='card' style='padding:10px 14px;margin-bottom:10px;text-align:left;border-left:4px solid #8a5cf6'><div style='display:flex;align-items:baseline;gap:10px;flex-wrap:wrap'><b style='font-size:20px;color:#8a5cf6'>"+sresChf(S.mt)+" CHF TTC</b><span style='font-size:13.5px'>"+S.nb+" offre"+(S.nb>1?'s':'')+"</span>"+(S.rel?"<span style='font-size:12.5px;color:#0ea5e9;font-weight:700'>⏰ "+S.rel+" à relancer</span>":'')+"</div>"
     +(M!=='attente'&&L.length?"<div style='font-size:12.5px;margin-top:4px'>Aujourd'hui : "+Object.keys(parStatut).map(function(k){ return esc(k)+" : <b style='color:"+parStatut[k].c+"'>"+parStatut[k].nb+"</b>"; }).join(' · ')+"</div>":'')
     +(sansMt?"<div style='font-size:12.5px;color:#e0a52b;margin-top:4px'>⚠️ "+sansMt+" offre(s) sans montant (non comptées dans le total)</div>":'')+"</div>";
-  if(!L.length) h+="<div style='font-size:13.5px;color:var(--text-3);padding:10px 0'>Aucune offre "+(M==='attente'?'en attente de réponse':'envoyée sur cette période')+".</div>";
+  if(!L.length) h+="<div style='font-size:13.5px;color:var(--text-3);padding:10px 0'>"+(SRES_OV.relance?'Aucune offre à relancer ici.':'Aucune offre '+(M==='attente'?'en attente de réponse':'envoyée sur cette période')+' ici.')+"</div>";
   var auj=new Date(); auj.setHours(12,0,0,0);
-  h+=L.map(function(x){ var j=null; try{ var de=new Date(x.envoye_le); de.setHours(12,0,0,0); j=Math.round((auj-de)/864e5); }catch(e){}
-    var depuis=j==null?'':(j<=0?"aujourd'hui":j===1?'hier':'il y a '+j+' j');
-    return "<div style='border-top:1px solid var(--line);padding:9px 0;text-align:left'>"
-      +"<div style='display:flex;gap:8px;align-items:baseline'><b style='flex:1;font-size:14px'>"+esc(x.client||'—')+"</b><b style='font-size:14px;white-space:nowrap'>"+(x.offre_montant_ttc!=null?sresChf(x.offre_montant_ttc)+' CHF':"<span style='color:#e0a52b'>montant à compléter</span>")+"</b></div>"
-      +"<div style='font-size:12px;color:var(--text-3);margin-top:2px'>Envoyée le "+esc(sresDate(x.envoye_le))+(depuis?' ('+depuis+')':'')+(voit&&x.commercial?' · '+esc(x.commercial):'')+(x.devis_ref?' · '+esc(x.devis_ref):'')+"</div>"
-      +"<div style='display:flex;align-items:center;gap:8px;margin-top:4px'><span style='font-size:12.5px;flex:1'>Aujourd'hui : <b style='color:"+sresCoul(x.resultat)+"'>"+esc(x.libelle||'')+"</b></span>"
-      +(lec?"<span style='font-size:11.5px;color:var(--text-3)'>👁 lecture seule</span>":"<button class='relbtn' style='width:auto;min-height:38px;padding:6px 12px' onclick=\"sssSheetFermer();sresOuvrir('"+x.rdv_source+"','"+x.rdv_id+"',function(){ sresOffresVoir(); })\">Ouvrir ›</button>")+"</div></div>"; }).join('');
-  h+="<div style='font-size:11.5px;color:var(--text-3);margin:10px 0 4px'>Montants TTC tels qu'enregistrés à l'envoi de l'offre. Offres comptées à leur date d'envoi.</div>";
+  var ligne=function(x){ var j=null; try{ var de=new Date(x.envoye_le); de.setHours(12,0,0,0); j=Math.round((auj-de)/864e5); }catch(e){}
+    var depuis=j==null?'':(j<=0?"aujourd'hui":j===1?'hier':'il y a '+j+' j'), mien=x.commercial_id&&x.commercial_id===moi;
+    return "<div style='border-top:1px solid var(--line);padding:9px 0;text-align:left"+(x.relance_due?';box-shadow:inset 3px 0 0 #0ea5e9;padding-left:9px':'')+"'>"
+      +"<div style='display:flex;gap:8px;align-items:baseline'><b style='flex:1;font-size:14px'>"+esc(x.client||'—')+(x.societe&&x.societe!==x.client?" <span style='font-weight:400;color:var(--text-3)'>· "+esc(x.societe)+"</span>":'')+"</b><b style='font-size:14px;white-space:nowrap'>"+(x.offre_montant_ttc!=null?sresChf(x.offre_montant_ttc)+' CHF':"<span style='color:#e0a52b'>montant à compléter</span>")+"</b></div>"
+      +"<div style='font-size:12px;color:var(--text-3);margin-top:2px'>Envoyée le "+esc(sresDate(x.envoye_le))+(depuis?' ('+depuis+')':'')+(x.type?' · '+esc(x.type):'')+(x.localite?' · '+esc(x.localite):'')+(x.devis_ref?' · '+esc(x.devis_ref):'')+"</div>"
+      +(x.commercial?"<div style='font-size:12px;margin-top:2px'>👤 <b"+(mien?" style='color:#8a5cf6'":'')+">"+esc(mien?'Moi':x.commercial)+"</b></div>":'')
+      +"<div style='display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap'><span style='font-size:12.5px;flex:1'>Aujourd'hui : <b style='color:"+sresCoul(x.resultat)+"'>"+esc(x.libelle||'')+"</b>"
+        +(x.relance_due?" · <b style='color:#0ea5e9'>⏰ à relancer</b>":(x.rappel&&x.resultat==='devis_envoye'?" · rappel le "+esc(sresDate(x.rappel)):''))+"</span>"
+      +(x.telephone?"<a class='relbtn' style='width:auto;min-height:38px;padding:6px 10px;text-decoration:none' href='"+(typeof telHref==='function'?telHref(x.telephone):'tel:'+x.telephone)+"'>📞</a>":'')
+      +(x.email?"<a class='relbtn' style='width:auto;min-height:38px;padding:6px 10px;text-decoration:none' href='mailto:"+esc(x.email)+"'>✉️</a>":'')
+      +(x.peut?"<button class='relbtn' style='width:auto;min-height:38px;padding:6px 12px' onclick=\"SRES_OV.affiche=false;sssSheetFermer();sresOuvrir('"+x.rdv_source+"','"+x.rdv_id+"',function(){ sresOffresVoir(); })\">Ouvrir ›</button>":"<span style='font-size:11.5px;color:var(--text-3)'>👁 suivi par "+esc(prenom(x.commercial))+"</span>")+"</div></div>"; };
+  if(Q==='tous'&&!ancien&&COMS.length>1){
+    var ordre=COMS.slice().sort(function(a,b){ return (a.id===moi?-1:b.id===moi?1:0); });
+    ordre.forEach(function(c){ var A=L.filter(function(x){ return x.commercial_id===c.id; }); if(!A.length) return; var s=stat(A);
+      h+="<div style='display:flex;align-items:baseline;gap:8px;margin:14px 0 2px;padding:6px 10px;border-radius:10px;background:#8a5cf61a'><b style='flex:1'>👤 "+esc(c.id===moi?'Mes offres':c.nom)+"</b><span style='font-size:12.5px'>"+s.nb+" · <b>"+sresChf(s.mt)+" CHF</b>"+(s.rel?" · <b style='color:#0ea5e9'>⏰ "+s.rel+"</b>":'')+"</span></div>"+A.map(ligne).join(''); });
+    var sans=L.filter(function(x){ return !x.commercial_id; }); if(sans.length) h+="<div style='margin:14px 0 2px;font-weight:800'>Sans commercial</div>"+sans.map(ligne).join('');
+  } else h+=L.map(ligne).join('');
+  h+="<div style='font-size:11.5px;color:var(--text-3);margin:10px 0 4px'>Montants TTC tels qu'enregistrés à l'envoi de l'offre. Offres comptées à leur date d'envoi. « À relancer » : rappel dépassé ou offre sans nouvelles depuis plus de 3 jours. Coordonnées et mise à jour : seulement pour ses propres offres.</div>";
   sssSheet(h);
 }
 /* rafraîchissement : retour sur l'application et toutes les 60 s tant que le tableau de bord est affiché (seule la tuile est recalculée) */
