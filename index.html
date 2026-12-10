@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- deploy-marker: pub-20261207063443-aa70928 -->
+<!-- deploy-marker: pub-20261210143512-73cc8dd -->
 <html lang="fr">
 <head>
 <meta name="robots" content="noindex,nofollow,noarchive">
@@ -6612,12 +6612,12 @@ async function sssPrTableau(){
   var r=await db.rpc('sss_prospects_tableau',{p_jours:90}); var box=document.getElementById('sspr-c'); if(!box||VIEW!=='prospects') return; box.className='';
   if(r.error){ box.innerHTML="<div class='empty'>"+esc(r.error.message)+"</div>"; return; }
   var T=r.data||{}, C=T.compteurs||{}, K=T.kpi||{}, D=T.delai_premier_contact_min||{};
-  var carte=function(l,v,c){ return "<div class='card' style='padding:10px 14px;min-width:140px'><div style='font-size:12px;color:var(--text-3)'>"+l+"</div><div style='font-size:22px;font-weight:800;"+(c?'color:'+c:'')+"'>"+(v==null?'—':v)+"</div></div>"; };
+  var carte=function(l,v,c,clic){ return "<div class='card' style='padding:10px 14px;min-width:140px"+(clic?";cursor:pointer":"")+"'"+(clic?" role='button' onclick=\""+clic+"\"":"")+"><div style='font-size:12px;color:var(--text-3)'>"+l+"</div><div style='font-size:22px;font-weight:800;"+(c?'color:'+c:'')+"'>"+(v==null?'—':v)+"</div>"+(clic?"<div style='font-size:11.5px;color:var(--text-3)'><u>voir le détail ›</u></div>":"")+"</div>"; };
   var pct=function(a,b){ return b?Math.round(1000*a/b)/10+' %':'—'; };
   var h="<div style='font-size:12.5px;color:var(--text-3);margin-bottom:8px'>Périmètre : "+esc(T.perimetre||'')+" · indicateurs sur "+T.periode_jours+" jours · une valeur inconnue reste « — »</div>"
     +"<div style='display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px'>"+carte('Nouveaux aujourd’hui',C.aujourdhui)+carte('Cette semaine',C.semaine)+carte('Jamais appelés',C.jamais_appeles,C.jamais_appeles?'#e0a52b':'')
     +carte('Rappels aujourd’hui',C.rappels_aujourdhui)+carte('Rappels en retard',C.rappels_en_retard,C.rappels_en_retard?'#e5484d':'')+carte('RDV aujourd’hui',C.rdv_aujourdhui)+carte('RDV à venir',C.rdv_a_venir)
-    +carte('RDV sans compte rendu',C.rdv_sans_compte_rendu,C.rdv_sans_compte_rendu?'#e5484d':'')+carte('Offres à préparer',C.offres_a_preparer)+carte('Offres envoyées',C.offres_envoyees)+carte('Relances nécessaires',C.relances_necessaires)
+    +carte('RDV sans compte rendu',C.rdv_sans_compte_rendu,C.rdv_sans_compte_rendu?'#e5484d':'')+carte('Offres à préparer',C.offres_a_preparer)+carte('Offres envoyées',C.offres_envoyees,'',"sresOffresVoir('attente')")+carte('Relances nécessaires',C.relances_necessaires)
     +(T.perimetre==='tous'?carte('Sans commercial',C.sans_commercial,C.sans_commercial?'#e0a52b':''):'')+carte('Vendus',C.vendus,'#16a34a')+carte('Perdus',C.perdus)+carte('Vivier',C.vivier)+"</div>";
   if(T.perimetre==='tous'){ try{ var DV=(await db.rpc('sss_devis_delais',{p_jours:90})).data||null; if(DV){ var SY=DV.synchro||{}; var ko=SY.statut==='erreur'||SY.statut==='non_configure';
     h+="<div class='card' style='padding:12px 15px;margin-bottom:12px;text-align:left;border-left:4px solid "+(ko?'#e5484d':'#22a06b')+"'><div style='font-weight:800;margin-bottom:4px'>"+(ko?'⚠️ Connexion devis.ch à renouveler':'🔄 Synchronisation devis.ch automatique')+"</div>"
@@ -9517,7 +9517,7 @@ function sresTuile(t,v,s,c,click){ return "<div class='card' style='padding:12px
 function sresTuiles(I,nbTraiter){
   return "<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px'>"
     +sresTuile('RDV réalisés',I.rdv_realises,I.sans_compte_rendu?"<span style='color:#e5484d;font-weight:700'>"+I.sans_compte_rendu+" sans compte rendu</span>":(I.rdv+' RDV au total'))
-    +sresTuile('Offres envoyées',I.devis_envoyes,sresChf(I.offres_montant_ttc)+' CHF TTC','#8a5cf6')
+    +sresTuile('Offres envoyées',I.devis_envoyes,sresChf(I.offres_montant_ttc)+' CHF TTC · <u>détail ›</u>','#8a5cf6',(typeof VIEW!=='undefined'&&VIEW==='resultats_com')?"sresOffresVoir('periode')":"sresOffresVoir('mois')")
     +sresTuile('Ventes signées',I.ventes,sresChf(I.ca_vendu_ttc)+' CHF TTC','#22a06b')
     +sresTuile('RDV → offre',sresPct(I.taux_rdv_offre),'des RDV réalisés')
     +sresTuile('Offre → vente',sresPct(I.taux_devis_vente),'des offres envoyées')
@@ -9582,11 +9582,51 @@ async function sresTuileOffres(D){ if(!document.getElementById('sres-ca-mois')) 
   var h="<div id='sres-offres-tuile' class='card' style='margin:0 0 16px;padding:16px 20px;text-align:left;border:1px solid #8a5cf666;background:linear-gradient(135deg,rgba(138,92,246,.14),transparent 70%)'>"
     +"<div style='font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px'>📨 Offres envoyées"+(D.direction||D.lecteur?' société':'')+"</div>"
     +"<div style='display:flex;gap:22px;flex-wrap:wrap'>"
-    +"<div><div style='font-size:12px;color:var(--text-3)'>Ce mois</div><div style='font-size:26px;font-weight:900;color:#8a5cf6;line-height:1.15'>"+sresChf(I.offres_montant_ttc)+" <span style='font-size:14px'>CHF TTC</span></div><div style='font-size:12.5px;color:var(--text-3)'>"+(I.devis_envoyes||0)+" offre(s)</div></div>"
-    +"<div><div style='font-size:12px;color:var(--text-3)'>En attente de réponse (toutes)</div><div style='font-size:26px;font-weight:900;line-height:1.15'>"+sresChf(A.montant_ttc)+" <span style='font-size:14px'>CHF TTC</span></div><div style='font-size:12.5px;color:var(--text-3)'>"+(A.nb||0)+" offre(s)</div></div></div>"
+    +"<div role='button' style='cursor:pointer' onclick=\"sresOffresVoir('mois')\"><div style='font-size:12px;color:var(--text-3)'>Ce mois</div><div style='font-size:26px;font-weight:900;color:#8a5cf6;line-height:1.15'>"+sresChf(I.offres_montant_ttc)+" <span style='font-size:14px'>CHF TTC</span></div><div style='font-size:12.5px;color:var(--text-3)'>"+(I.devis_envoyes||0)+" offre(s) · <u>voir le détail ›</u></div></div>"
+    +"<div role='button' style='cursor:pointer' onclick=\"sresOffresVoir('attente')\"><div style='font-size:12px;color:var(--text-3)'>En attente de réponse (toutes)</div><div style='font-size:26px;font-weight:900;line-height:1.15'>"+sresChf(A.montant_ttc)+" <span style='font-size:14px'>CHF TTC</span></div><div style='font-size:12.5px;color:var(--text-3)'>"+(A.nb||0)+" offre(s) · <u>voir le détail ›</u></div></div></div>"
     +(A.relances_dues>0?lien('⏰ '+A.relances_dues+' relance(s) à faire','#0ea5e9'):'')+(A.sans_montant>0?lien('⚠️ '+A.sans_montant+' offre(s) sans montant à compléter','#e0a52b'):'')
     +"</div>";
   var t=document.getElementById('sres-offres-tuile'); if(t) t.outerHTML=h; else ca.insertAdjacentHTML('afterend',h); }
+
+/* clic sur un chiffre « Offres envoyées » : détail de chaque offre (client, montant TTC, date d'envoi, commercial, où elle en est aujourd'hui).
+   Mêmes données et mêmes droits que la page Résultats commerciaux (sss_com_synthese) : une commerciale ne voit que ses offres, lecture seule = lecture seule. */
+var SRES_OV={mode:'mois',n:0};
+async function sresOffresVoir(mode){
+  try{ sssCss(); }catch(_e){} var tok=++SRES_OV.n; if(mode) SRES_OV.mode=mode; var M=SRES_OV.mode, n=new Date(), P, grain='semaine';
+  var surRes=typeof VIEW!=='undefined'&&VIEW==='resultats_com'&&typeof sresPeriode==='function';
+  if(M==='periode'&&!surRes) M=SRES_OV.mode='mois';
+  if(M==='periode'){ P=sresPeriode(); grain='mois'; }
+  else if(M==='attente'||M==='toutes'){ var d0=new Date(n); d0.setDate(d0.getDate()-3650); P={du:sresYmd(d0),au:sresYmd(n),lib:M==='attente'?'en attente de réponse, toutes dates':'toutes dates'}; grain='annee'; }
+  else { P={du:sresYmd(new Date(n.getFullYear(),n.getMonth(),1)),au:sresYmd(new Date(n.getFullYear(),n.getMonth()+1,0)),lib:n.toLocaleDateString('fr-CH',{month:'long',year:'numeric'})}; }
+  var com=surRes&&SRES.com?SRES.com:null;
+  var puce=function(k,t){ return "<button class='"+(M===k?'btn':'relbtn')+"' style='width:auto;min-height:40px;padding:7px 12px' onclick=\"sresOffresVoir('"+k+"')\">"+t+"</button>"; };
+  var tete="<div style='display:flex;align-items:center;gap:8px;margin-bottom:10px'><h3 style='margin:0;flex:1'>📨 Offres envoyées</h3><button class='relbtn' style='min-height:40px;width:auto' onclick='sssSheetFermer()'>✕</button></div>"
+    +"<div class='ssc-chips' style='margin-bottom:6px'>"+(surRes?puce('periode','Période affichée'):'')+puce('mois','Ce mois')+puce('attente','En attente de réponse')+puce('toutes','Toutes')+"</div>"
+    +"<div style='font-size:12.5px;color:var(--text-3);margin-bottom:8px;text-transform:none'>"+esc(P.lib.charAt(0).toUpperCase()+P.lib.slice(1))+"</div>";
+  sssSheet(tete+"<div style='padding:18px 0;color:var(--text-3)'>Chargement…</div>");
+  var r=await db.rpc('sss_com_synthese',{p_du:P.du,p_au:P.au,p_grain:grain,p_commercial:com});
+  if(tok!==SRES_OV.n||!document.getElementById('ssc-sheet')) return;
+  if(r.error){ sssSheet(tete+"<div class='msg err' style='display:block'>"+esc(r.error.message)+"</div>"); return; }
+  var D=r.data||{}, lec=!D.direction&&await sresLecteur(), voit=!!D.direction||lec;
+  if(tok!==SRES_OV.n||!document.getElementById('ssc-sheet')) return;
+  var L=(D.offres||[]).slice(); if(M==='attente') L=L.filter(function(x){ return x.resultat==='devis_envoye'; });
+  var tot=L.reduce(function(s,x){ return s+Number(x.offre_montant_ttc||0); },0), sansMt=L.filter(function(x){ return x.offre_montant_ttc==null; }).length;
+  var parStatut={}; L.forEach(function(x){ var k=x.libelle||x.resultat||'—'; parStatut[k]=parStatut[k]||{nb:0,c:sresCoul(x.resultat)}; parStatut[k].nb++; });
+  var h=tete+"<div class='card' style='padding:10px 14px;margin-bottom:10px;text-align:left;border-left:4px solid #8a5cf6'><div style='display:flex;align-items:baseline;gap:10px;flex-wrap:wrap'><b style='font-size:20px;color:#8a5cf6'>"+sresChf(tot)+" CHF TTC</b><span style='font-size:13.5px'>"+L.length+" offre"+(L.length>1?'s':'')+"</span></div>"
+    +(M!=='attente'&&L.length?"<div style='font-size:12.5px;margin-top:4px'>Aujourd'hui : "+Object.keys(parStatut).map(function(k){ return esc(k)+" : <b style='color:"+parStatut[k].c+"'>"+parStatut[k].nb+"</b>"; }).join(' · ')+"</div>":'')
+    +(sansMt?"<div style='font-size:12.5px;color:#e0a52b;margin-top:4px'>⚠️ "+sansMt+" offre(s) sans montant (non comptées dans le total)</div>":'')+"</div>";
+  if(!L.length) h+="<div style='font-size:13.5px;color:var(--text-3);padding:10px 0'>Aucune offre "+(M==='attente'?'en attente de réponse':'envoyée sur cette période')+".</div>";
+  var auj=new Date(); auj.setHours(12,0,0,0);
+  h+=L.map(function(x){ var j=null; try{ var de=new Date(x.envoye_le); de.setHours(12,0,0,0); j=Math.round((auj-de)/864e5); }catch(e){}
+    var depuis=j==null?'':(j<=0?"aujourd'hui":j===1?'hier':'il y a '+j+' j');
+    return "<div style='border-top:1px solid var(--line);padding:9px 0;text-align:left'>"
+      +"<div style='display:flex;gap:8px;align-items:baseline'><b style='flex:1;font-size:14px'>"+esc(x.client||'—')+"</b><b style='font-size:14px;white-space:nowrap'>"+(x.offre_montant_ttc!=null?sresChf(x.offre_montant_ttc)+' CHF':"<span style='color:#e0a52b'>montant à compléter</span>")+"</b></div>"
+      +"<div style='font-size:12px;color:var(--text-3);margin-top:2px'>Envoyée le "+esc(sresDate(x.envoye_le))+(depuis?' ('+depuis+')':'')+(voit&&x.commercial?' · '+esc(x.commercial):'')+(x.devis_ref?' · '+esc(x.devis_ref):'')+"</div>"
+      +"<div style='display:flex;align-items:center;gap:8px;margin-top:4px'><span style='font-size:12.5px;flex:1'>Aujourd'hui : <b style='color:"+sresCoul(x.resultat)+"'>"+esc(x.libelle||'')+"</b></span>"
+      +(lec?"<span style='font-size:11.5px;color:var(--text-3)'>👁 lecture seule</span>":"<button class='relbtn' style='width:auto;min-height:38px;padding:6px 12px' onclick=\"sssSheetFermer();sresOuvrir('"+x.rdv_source+"','"+x.rdv_id+"',function(){ sresOffresVoir(); })\">Ouvrir ›</button>")+"</div></div>"; }).join('');
+  h+="<div style='font-size:11.5px;color:var(--text-3);margin:10px 0 4px'>Montants TTC tels qu'enregistrés à l'envoi de l'offre. Offres comptées à leur date d'envoi.</div>";
+  sssSheet(h);
+}
 /* rafraîchissement : retour sur l'application et toutes les 60 s tant que le tableau de bord est affiché (seule la tuile est recalculée) */
 async function sresTuileCARafraichir(){ if(typeof VIEW==='undefined'||VIEW!=='dashboard'||!document.getElementById('sres-ca-mois')) return;
   var n=new Date(), du=sresYmd(new Date(n.getFullYear(),n.getMonth(),1)), au=sresYmd(new Date(n.getFullYear(),n.getMonth()+1,0));
