@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- deploy-marker: pub-20261222212812-eceef10 -->
+<!-- deploy-marker: pub-20261222215854-54d9da5 -->
 <html lang="fr">
 <head>
 <meta name="robots" content="noindex,nofollow,noarchive">
@@ -15384,7 +15384,8 @@ async function renderTechToday(){var __ep=sssNavEp();
   }
   var tabs="<div style='display:flex;gap:8px;margin:2px 0 14px;flex-wrap:wrap'>"
     +"<button class='iconbtn' onclick=\"techTodaySetView('cal')\" style='padding:8px 14px;"+(TECHTD_VIEW==='cal'?'border-color:var(--green);color:var(--green);font-weight:700':'')+"'>📅 Calendrier</button>"
-    +"<button class='iconbtn' onclick=\"techTodaySetView('taches')\" style='padding:8px 14px;"+(TECHTD_VIEW==='taches'?'border-color:var(--green);color:var(--green);font-weight:700':'')+"'>📋 Tâches à venir</button></div>";
+    +"<button class='iconbtn' onclick=\"techTodaySetView('taches')\" style='padding:8px 14px;"+(TECHTD_VIEW==='taches'?'border-color:var(--green);color:var(--green);font-weight:700':'')+"'>📋 Tâches à venir</button></div>"+techtdBarre();
+  window.__techtdCard=card;
   var h="<div class='page-head'><h2>Agenda technique</h2><div class='spacer'></div><button class='iconbtn' onclick='renderTechToday()' title='Rafraîchir'>↻</button></div>"+tabs;
   if(TECHTD_VIEW==='cal'){
     h+=(typeof sssEvtBandeau==='function'?sssEvtBandeau():'');
@@ -15502,6 +15503,34 @@ async function techCalNew(k){
     +'&ctz=Europe/Zurich';
   window.open(url,'_blank','noopener');
 }
+/* ----- Agenda technique : recherche d'un client (22.12.2026) -----
+   Champ sous « Calendrier / Tâches à venir ». Filtre, sans recharger, toutes les interventions de l'agenda (visites,
+   installations, raccordements, corrections, SAV, sous-traitants, événements) sur le nom, l'adresse, le téléphone,
+   le type, le matériel ou la consigne — sans tenir compte des accents ni des majuscules. Champ vide = agenda normal. */
+var TECHTD_Q='', TECHTD_T=null;
+function techtdNorm(v){ return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+function techtdBarre(){ return "<div id='techtd-search' style='display:flex;gap:8px;align-items:center;margin:0 0 14px;max-width:560px'><input id='techtd-q' type='text' enterkeyhint='search' autocomplete='off' placeholder='🔍 Rechercher un client, une adresse, un téléphone…' value='"+esc(TECHTD_Q)+"' oninput='techtdSaisie(this.value)' style='flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px'>"
+  +"<button id='techtd-x' class='iconbtn' title='Effacer la recherche' onclick=\"techtdSaisie('',1)\" style='"+(TECHTD_Q?'':'display:none')+"'>✕</button></div><div id='techtd-res'></div>"; }
+function techtdSaisie(v,vider){ TECHTD_Q=String(v||''); var x=document.getElementById('techtd-x'); if(x) x.style.display=TECHTD_Q?'':'none';
+  if(vider){ var i=document.getElementById('techtd-q'); if(i){ i.value=''; i.focus(); } }
+  clearTimeout(TECHTD_T); TECHTD_T=setTimeout(techtdApplique,vider?0:200); }
+function techtdApplique(){ var res=document.getElementById('techtd-res'); var main=document.getElementById('main'); if(!res||!main) return;
+  var mots=techtdNorm(TECHTD_Q).split(/\s+/).filter(Boolean);
+  /* tout ce qui suit la zone de résultats (calendrier ou liste des tâches) est masqué pendant une recherche */
+  var apres=false; Array.prototype.forEach.call(main.children,function(el){ if(el.id==='techtd-search'){ apres='s'; return; } if(el===res){ apres=true; return; } if(apres===true) el.style.display=mots.length?'none':''; });
+  if(!mots.length){ res.innerHTML=''; return; }
+  var vus={}, L=(window.TECH_FLAT||[]).filter(function(x){ var k=(x.open||'')+'|'+(x.t||''); if(vus[k]) return false;
+    var h=techtdNorm([x.nm,x.adr,x.tel,String(x.tel||'').replace(/[^0-9]/g,''),x.t,x.mat,x.brief].join(' ')); var ok=mots.every(function(w){ return h.indexOf(w)>=0; }); if(ok) vus[k]=1; return ok; });
+  var q=esc(TECHTD_Q.trim());
+  if(!L.length){ res.innerHTML="<div class='empty' style='max-width:760px'>Aucune intervention trouvée dans l’agenda pour « "+q+" ».</div>"; return; }
+  var auj=new Date(); var a=auj.getFullYear()+'-'+String(auj.getMonth()+1).padStart(2,'0')+'-'+String(auj.getDate()).padStart(2,'0');
+  var card=window.__techtdCard||function(x){ return "<div onclick=\""+x.open+"\" style='cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 15px'><b>"+esc(x.nm)+"</b> · "+esc(x.t)+"</div>"; };
+  var parJour={}; L.forEach(function(x){ (parJour[x.d]=parJour[x.d]||[]).push(x); });
+  res.innerHTML="<div style='font-size:13px;color:var(--text-3);margin:0 0 6px'>"+L.length+" intervention"+(L.length>1?'s':'')+" trouvée"+(L.length>1?'s':'')+" pour « "+q+" »</div>"
+    +Object.keys(parJour).sort().map(function(d){ var dt=new Date(d+'T12:00:00'); var passe=d<a;
+      return "<div style='font-weight:800;margin:16px 0 8px;text-transform:capitalize'>"+esc(dt.toLocaleDateString('fr-CH',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}))+(d===a?" <span style='color:var(--green);text-transform:none'>· aujourd’hui</span>":passe?" <span style='color:var(--text-3);font-weight:600;text-transform:none'>· date passée</span>":'')+"</div>"
+        +"<div style='display:grid;gap:10px;max-width:760px'>"+parJour[d].map(card).join('')+"</div>"; }).join(''); }
+try{ var _sssTtd=renderTechToday; renderTechToday=async function(){ var r=await _sssTtd.apply(this,arguments); try{ if(VIEW==='tech_today') techtdApplique(); }catch(e){ console.error(e); } return r; }; }catch(e){}
 function techCalHtml(flat){
   if(TECH_CALMODE==='sem') return techCalSem(flat);
   if(TECH_CALMODE==='jour') return techCalJour(flat);
