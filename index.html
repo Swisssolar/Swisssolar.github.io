@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- deploy-marker: pub-20261210175829-955e886 -->
+<!-- deploy-marker: pub-20261222212812-eceef10 -->
 <html lang="fr">
 <head>
 <meta name="robots" content="noindex,nofollow,noarchive">
@@ -6809,19 +6809,48 @@ function sssDoublons(boxId,D,opportunite){ var b=document.getElementById(boxId);
    +(opportunite?"<button class='relbtn' style='margin-top:6px' onclick=\""+opportunite+"\">➕ Nouvelle demande du même client (opportunité liée, provenance d’origine conservée)</button>":'')+"</div>"; try{ b.scrollIntoView({block:'center',behavior:'smooth'}); }catch(e){} }
 
 /* ----------------------------- Planning installateurs (lecture seule) ----------------------------- */
+/* Recherche (22.12.2026) : champ en tête de page. Vide = 60 prochains jours (comme avant). Avec un texte = toutes les
+   interventions, passées et futures, dont le client, l'adresse, la localité, le NPA, l'installateur, le sous-traitant
+   ou le type d'intervention contiennent chaque mot tapé (sans tenir compte des accents ni des majuscules). */
+var SSPC={q:'',prochain:null,tous:null,t:null,n:0};
+function sspcNorm(v){ return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+function sspcCarte(x){ return "<div class='ssc-card'><div style='font-weight:800;font-size:15px'>"+esc(x.intervention)+(x.heure_debut?' · '+esc(x.heure_debut)+(x.heure_fin?'–'+esc(x.heure_fin):''):'')+(x.date_fin&&x.date_fin!==x.date_debut?' · jusqu’au '+sssPrDate(x.date_fin,false):'')+(x.fait?' · ✔ fait':'')+"</div>"
+  +"<div class='ssc-l'>"+esc(x.chantier||'')+"</div><div class='ssc-l'>📍 "+esc([x.adresse,[x.npa,x.localite].filter(Boolean).join(' ')].filter(Boolean).join(', ')||'—')+"</div><div class='ssc-l'>👷 "+esc((x.installateurs||[]).join(', ')||'équipe non indiquée')+"</div></div>"; }
+function sspcJours(L,desc){ var parJour={}; L.forEach(function(x){ (parJour[x.date_debut]=parJour[x.date_debut]||[]).push(x); });
+  var k=Object.keys(parJour).sort(); if(desc) k.reverse();
+  return k.map(function(j){ return "<div style='font-weight:800;margin:14px 0 6px'>"+new Date(j+'T12:00:00').toLocaleDateString('fr-CH',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'})+"</div><div class='ssc-cards'>"+parJour[j].map(sspcCarte).join('')+"</div>"; }).join(''); }
 async function renderPlanningCom(){var __ep=sssNavEp();
-  var m=document.getElementById('main'); if(!m) return; sssCss();
-  m.innerHTML="<div class='page-head'><h2>Planning installateurs</h2></div><div style='font-size:13px;color:var(--text-3);margin-bottom:10px'>Lecture seule : pour placer un rendez-vous commercial au bon moment. Le planning des équipes se modifie depuis la direction.</div><div id='sspc-c' class='loading'>Chargement…</div>";
+  var m=document.getElementById('main'); if(!m) return; sssCss(); SSPC.prochain=null; SSPC.tous=null;
+  m.innerHTML="<div class='page-head'><h2>Planning installateurs</h2></div><div style='font-size:13px;color:var(--text-3);margin-bottom:10px'>Lecture seule : pour placer un rendez-vous commercial au bon moment. Le planning des équipes se modifie depuis la direction.</div>"
+    +"<div style='display:flex;gap:8px;align-items:center;margin-bottom:6px;max-width:560px'><input id='sspc-q' type='text' enterkeyhint='search' autocomplete='off' placeholder='🔍 Rechercher un client, une adresse, une localité, un installateur…' value='"+esc(SSPC.q)+"' oninput='sspcSaisie(this.value)' style='flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px'>"
+    +"<button id='sspc-x' class='iconbtn' title='Effacer la recherche' onclick=\"sspcSaisie('',1)\" style='"+(SSPC.q?'':'display:none')+"'>✕</button></div>"
+    +"<div id='sspc-c' class='loading'>Chargement…</div>";
   var auj=new Date(); auj.setHours(0,0,0,0); var fin=new Date(auj.getTime()+60*864e5); var iso=function(d){ return d.toISOString().slice(0,10); };
   var r=await db.from('planning_installateurs').select('*').gte('date_fin',iso(auj)).lte('date_debut',iso(fin)).order('date_debut').limit(500);;if(sssNavPerime(__ep))return;
-  var box=document.getElementById('sspc-c'); if(!box||VIEW!=='planning_com') return; box.className='';
-  if(r.error){ box.innerHTML="<div class='empty'>"+esc(r.error.message)+"</div>"; return; }
-  var L=r.data||[]; if(!L.length){ box.innerHTML="<div class='empty'>Aucune intervention planifiée dans les 60 prochains jours.</div>"; return; }
-  var parJour={}; L.forEach(function(x){ (parJour[x.date_debut]=parJour[x.date_debut]||[]).push(x); });
-  box.innerHTML=Object.keys(parJour).sort().map(function(j){ return "<div style='font-weight:800;margin:14px 0 6px'>"+new Date(j+'T12:00:00').toLocaleDateString('fr-CH',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'})+"</div>"
-    +"<div class='ssc-cards'>"+parJour[j].map(function(x){ return "<div class='ssc-card'><div style='font-weight:800;font-size:15px'>"+esc(x.intervention)+(x.heure_debut?' · '+esc(x.heure_debut)+(x.heure_fin?'–'+esc(x.heure_fin):''):'')+(x.date_fin&&x.date_fin!==x.date_debut?' · jusqu’au '+sssPrDate(x.date_fin,false):'')+(x.fait?' · ✔ fait':'')+"</div>"
-      +"<div class='ssc-l'>"+esc(x.chantier||'')+"</div><div class='ssc-l'>📍 "+esc([x.adresse,[x.npa,x.localite].filter(Boolean).join(' ')].filter(Boolean).join(', ')||'—')+"</div><div class='ssc-l'>👷 "+esc((x.installateurs||[]).join(', ')||'équipe non indiquée')+"</div></div>"; }).join('')+"</div>"; }).join('');
+  var box=document.getElementById('sspc-c'); if(!box||VIEW!=='planning_com') return;
+  if(r.error){ box.className=''; box.innerHTML="<div class='empty'>"+esc(r.error.message)+"</div>"; return; }
+  SSPC.prochain=r.data||[]; sspcAffiche();
 }
+function sspcSaisie(v,vider){ SSPC.q=String(v||''); var x=document.getElementById('sspc-x'); if(x) x.style.display=SSPC.q?'':'none';
+  if(vider){ var i=document.getElementById('sspc-q'); if(i){ i.value=''; i.focus(); } }
+  clearTimeout(SSPC.t); SSPC.t=setTimeout(sspcAffiche,vider?0:250); }
+async function sspcAffiche(){ var n=++SSPC.n; var box=document.getElementById('sspc-c'); if(!box||VIEW!=='planning_com') return;
+  var mots=sspcNorm(SSPC.q).split(/\s+/).filter(Boolean);
+  if(!mots.length){ if(!SSPC.prochain) return; box.className=''; var L=SSPC.prochain;
+    box.innerHTML=L.length?sspcJours(L,false):"<div class='empty'>Aucune intervention planifiée dans les 60 prochains jours.</div>"; return; }
+  if(!SSPC.tous){ box.className='loading'; box.innerHTML='Recherche…';
+    var r=await db.from('planning_installateurs').select('*').order('date_debut').limit(5000); if(n!==SSPC.n) return;
+    box=document.getElementById('sspc-c'); if(!box||VIEW!=='planning_com') return;
+    if(r.error){ box.className=''; box.innerHTML="<div class='empty'>"+esc(r.error.message)+"</div>"; return; }
+    SSPC.tous=r.data||[]; }
+  if(n!==SSPC.n) return; box.className='';
+  var auj=new Date(); auj.setHours(0,0,0,0); var a=auj.getFullYear()+'-'+String(auj.getMonth()+1).padStart(2,'0')+'-'+String(auj.getDate()).padStart(2,'0');
+  var T=SSPC.tous.filter(function(x){ var h=sspcNorm([x.chantier,x.adresse,x.npa,x.localite,(x.installateurs||[]).join(' '),x.intervention,x.sous_traitant].join(' ')); return mots.every(function(w){ return h.indexOf(w)>=0; }); });
+  var fut=T.filter(function(x){ return (x.date_fin||x.date_debut)>=a; }), pas=T.filter(function(x){ return (x.date_fin||x.date_debut)<a; });
+  if(!T.length){ box.innerHTML="<div class='empty'>Aucune intervention trouvée pour « "+esc(SSPC.q.trim())+" ».</div>"; return; }
+  box.innerHTML="<div style='font-size:13px;color:var(--text-3);margin:6px 0'>"+T.length+" intervention"+(T.length>1?'s':'')+" trouvée"+(T.length>1?'s':'')+" pour « "+esc(SSPC.q.trim())+" »</div>"
+    +(fut.length?"<div style='font-weight:800;font-size:16px;margin-top:10px'>À venir ("+fut.length+")</div>"+sspcJours(fut,false):'')
+    +(pas.length?"<div style='font-weight:800;font-size:16px;margin-top:18px'>Passées ("+pas.length+")</div>"+sspcJours(pas,true):''); }
 
 /* ----------------------------- Reporting commercial (direction) ----------------------------- */
 async function renderRapportCom(){var __ep=sssNavEp();
