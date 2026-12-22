@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- deploy-marker: pub-20261222215854-54d9da5 -->
+<!-- deploy-marker: pub-20261222221025-c16c976 -->
 <html lang="fr">
 <head>
 <meta name="robots" content="noindex,nofollow,noarchive">
@@ -15388,7 +15388,6 @@ async function renderTechToday(){var __ep=sssNavEp();
   window.__techtdCard=card;
   var h="<div class='page-head'><h2>Agenda technique</h2><div class='spacer'></div><button class='iconbtn' onclick='renderTechToday()' title='Rafraîchir'>↻</button></div>"+tabs;
   if(TECHTD_VIEW==='cal'){
-    h+=(typeof sssEvtBandeau==='function'?sssEvtBandeau():'');
     h+=techCalHtml(flat); $('#main').innerHTML=h; return; }
   function keyOf(n){ var d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
   var MOIS_C=['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'];
@@ -15509,7 +15508,7 @@ async function techCalNew(k){
    le type, le matériel ou la consigne — sans tenir compte des accents ni des majuscules. Champ vide = agenda normal. */
 var TECHTD_Q='', TECHTD_T=null;
 function techtdNorm(v){ return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
-function techtdBarre(){ return "<div id='techtd-search' style='display:flex;gap:8px;align-items:center;margin:0 0 14px;max-width:560px'><input id='techtd-q' type='text' enterkeyhint='search' autocomplete='off' placeholder='🔍 Rechercher un client, une adresse, un téléphone…' value='"+esc(TECHTD_Q)+"' oninput='techtdSaisie(this.value)' style='flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px'>"
+function techtdBarre(){ if(!document.getElementById('techtd-css')){ var st=document.createElement('style'); st.id='techtd-css'; st.textContent='.techtd-cache{display:none!important}'; document.head.appendChild(st); } return "<div id='techtd-search' style='display:flex;gap:8px;align-items:center;margin:0 0 14px;max-width:560px'><input id='techtd-q' type='text' enterkeyhint='search' autocomplete='off' placeholder='🔍 Rechercher un client, une adresse, un téléphone…' value='"+esc(TECHTD_Q)+"' oninput='techtdSaisie(this.value)' style='flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px'>"
   +"<button id='techtd-x' class='iconbtn' title='Effacer la recherche' onclick=\"techtdSaisie('',1)\" style='"+(TECHTD_Q?'':'display:none')+"'>✕</button></div><div id='techtd-res'></div>"; }
 function techtdSaisie(v,vider){ TECHTD_Q=String(v||''); var x=document.getElementById('techtd-x'); if(x) x.style.display=TECHTD_Q?'':'none';
   if(vider){ var i=document.getElementById('techtd-q'); if(i){ i.value=''; i.focus(); } }
@@ -15517,7 +15516,7 @@ function techtdSaisie(v,vider){ TECHTD_Q=String(v||''); var x=document.getElemen
 function techtdApplique(){ var res=document.getElementById('techtd-res'); var main=document.getElementById('main'); if(!res||!main) return;
   var mots=techtdNorm(TECHTD_Q).split(/\s+/).filter(Boolean);
   /* tout ce qui suit la zone de résultats (calendrier ou liste des tâches) est masqué pendant une recherche */
-  var apres=false; Array.prototype.forEach.call(main.children,function(el){ if(el.id==='techtd-search'){ apres='s'; return; } if(el===res){ apres=true; return; } if(apres===true) el.style.display=mots.length?'none':''; });
+  var apres=false; Array.prototype.forEach.call(main.children,function(el){ if(el.id==='techtd-search'){ apres='s'; return; } if(el===res){ apres=true; return; } if(apres===true) el.classList.toggle('techtd-cache',!!mots.length); });
   if(!mots.length){ res.innerHTML=''; return; }
   var vus={}, L=(window.TECH_FLAT||[]).filter(function(x){ var k=(x.open||'')+'|'+(x.t||''); if(vus[k]) return false;
     var h=techtdNorm([x.nm,x.adr,x.tel,String(x.tel||'').replace(/[^0-9]/g,''),x.t,x.mat,x.brief].join(' ')); var ok=mots.every(function(w){ return h.indexOf(w)>=0; }); if(ok) vus[k]=1; return ok; });
