@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- deploy-marker: pub-20261222221025-c16c976 -->
+<!-- deploy-marker: pub-20261223150114-8339137 -->
 <html lang="fr">
 <head>
 <meta name="robots" content="noindex,nofollow,noarchive">
@@ -8686,7 +8686,7 @@ function sssCtPeindre(P){
   var m=document.getElementById('main'); if(!m||VIEW!=='calendrier_equipe') return;
   var parJ=sssCtParJour(), auj=sssCtYmd(new Date());
   var lib=SSSCT.vue==='mois'?P.ref.toLocaleDateString('fr-CH',{month:'long',year:'numeric'}):SSSCT.vue==='sem'?('Semaine du '+sstCtD(sssCtYmd(P.du))):'Les 4 prochains mois';
-  var h="<div class='ssct'><div class='page-head'><h2>Calendrier des chantiers</h2></div>"
+  var h="<div class='ssct'><div class='page-head'><h2>Calendrier des chantiers</h2></div>"+sssCtBarre()+"<div id='ssct-res'></div><div id='ssct-body'"+(SSCTQ.q.trim()?" style='display:none'":"")+">"
     +"<div class='ssct-bar'>"+[['mois','Mois'],['sem','Semaine'],['liste','Liste']].map(function(v){ return "<button class='ssct-chip"+(SSSCT.vue===v[0]?' on':'')+"' onclick=\"sssCtVue('"+v[0]+"')\">"+v[1]+"</button>"; }).join('')+"</div>"
     +(SSSCT.vue!=='liste'?"<div class='ssct-bar'><button class='ssct-chip' onclick='sssCtNav(-1)'>‹</button><b>"+esc(lib)+"</b><button class='ssct-chip' onclick='sssCtNav(1)'>›</button><button class='ssct-chip' onclick='sssCtAuj()'>Aujourd’hui</button></div>":"<div class='ssct-bar'><b style='text-align:left'>"+esc(lib)+"</b></div>")
     +"<div class='ssct-leg'>"+Object.keys(SSSCT_COUL).map(function(k){ return "<span><i style='background:"+SSSCT_COUL[k]+"'></i>"+esc(k)+"</span>"; }).join('')+"<span><b>gras</b> = vous êtes affecté</span></div>";
@@ -8709,7 +8709,49 @@ function sssCtPeindre(P){
         +(l.length?l.map(sssCtCarte).join(''):"<div style='font-size:12.5px;color:var(--text-3)'>—</div>"); });
     h+=corps||"<div class='empty'>Aucun chantier planifié sur cette période.</div>";
   }
-  m.innerHTML=h+"</div>";
+  m.innerHTML=h+"</div></div>"; if(SSCTQ.q.trim()) sssCtChercher();
+}
+
+/* --- recherche d'un chantier (client, localité, NPA, installateur, type, statut) sur un an passé + un an à venir --- */
+var SSCTQ={q:'',t:null,data:null,charge:null,at:0};
+function sssCtNorm(x){ return (''+(x||'')).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+function sssCtBarre(){
+  return "<div class='ssct-bar' style='position:relative'><input id='ssct-q' type='text' enterkeyhint='search' autocomplete='off' placeholder='🔍 Rechercher un client, une localité, un installateur…' value=\""+esc(SSCTQ.q)+"\" oninput='sssCtSaisie(this.value)'"
+    +" style='flex:1;min-width:0;min-height:44px;padding:8px 40px 8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:inherit;font-size:16px'>"
+    +"<button id='ssct-x' type='button' aria-label='Effacer la recherche' onclick=\"sssCtSaisie('',1)\" style='position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--text-3);font-size:18px;cursor:pointer;padding:6px;display:"+(SSCTQ.q?'block':'none')+"'>✕</button></div>";
+}
+function sssCtSaisie(v,vider){ SSCTQ.q=v; var x=document.getElementById('ssct-x'); if(x) x.style.display=v?'block':'none';
+  if(vider){ var i=document.getElementById('ssct-q'); if(i){ i.value=''; i.focus(); } }
+  clearTimeout(SSCTQ.t); SSCTQ.t=setTimeout(sssCtChercher, vider?0:250); }
+function sssCtCharger(){
+  if(SSCTQ.data && Date.now()-SSCTQ.at<120000) return Promise.resolve(SSCTQ.data);
+  if(SSCTQ.charge) return SSCTQ.charge;
+  SSCTQ.charge=(async function(){
+    var t=new Date(); t.setHours(0,0,0,0); var a=new Date(t); a.setDate(t.getDate()-399); var b=new Date(t); b.setDate(t.getDate()-1); var c=new Date(t); c.setDate(t.getDate()+399);
+    var r=await Promise.all([db.rpc('sss_calendrier_equipe',{p_du:sssCtYmd(a),p_au:sssCtYmd(b)}), db.rpc('sss_calendrier_equipe',{p_du:sssCtYmd(t),p_au:sssCtYmd(c)})]);
+    SSCTQ.charge=null;
+    if(r[0].error||r[1].error) throw (r[0].error||r[1].error);
+    var vu={}, l=[]; (r[0].data||[]).concat(r[1].data||[]).forEach(function(e){ var k=e.intervention+'|'+e.chantier+'|'+e.date_debut+'|'+(e.heure_debut||''); if(vu[k]) return; vu[k]=1; l.push(e); });
+    SSCTQ.data=l; SSCTQ.at=Date.now(); return l; })();
+  return SSCTQ.charge;
+}
+async function sssCtChercher(){
+  var res=document.getElementById('ssct-res'), body=document.getElementById('ssct-body'); if(!res||VIEW!=='calendrier_equipe') return;
+  var q=SSCTQ.q, mots=sssCtNorm(q).split(/\s+/).filter(Boolean);
+  if(!mots.length){ res.innerHTML=''; if(body) body.style.display=''; return; }
+  if(body) body.style.display='none';
+  if(!SSCTQ.data) res.innerHTML="<div class='loading'>Recherche…</div>";
+  var l; try{ l=await sssCtCharger(); }catch(e){ res.innerHTML="<div class='empty'>"+esc((e&&e.message)||'Recherche impossible')+"</div>"; return; }
+  if(SSCTQ.q!==q||VIEW!=='calendrier_equipe') return;
+  var f=l.filter(function(e){ var t=sssCtNorm([e.chantier,e.npa,e.localite,(e.equipe||[]).join(' '),e.sous_traitant,e.intervention,e.statut].join(' ')); return mots.every(function(m){ return t.indexOf(m)>=0; }); });
+  var auj=sssCtYmd(new Date());
+  var av=f.filter(function(e){ return (''+(e.date_fin||e.date_debut)).slice(0,10)>=auj; }).sort(function(a,b){ return (''+a.date_debut).localeCompare(''+b.date_debut)||(''+(a.heure_debut||'')).localeCompare(''+(b.heure_debut||'')); });
+  var pa=f.filter(function(e){ return (''+(e.date_fin||e.date_debut)).slice(0,10)<auj; }).sort(function(a,b){ return (''+b.date_debut).localeCompare(''+a.date_debut); });
+  var titre=function(t,n){ return "<div style='font-weight:900;margin:14px 0 4px'>"+t+" <span style='color:var(--text-3);font-weight:700'>("+n+")</span></div>"; };
+  res.innerHTML=!f.length?"<div class='empty'>Aucun chantier trouvé pour « "+esc(q.trim())+" ».</div>"
+    :"<div style='font-size:12.5px;color:var(--text-3)'>"+f.length+" résultat"+(f.length>1?'s':'')+" · chantiers d'il y a un an jusqu'à dans un an</div>"
+     +(av.length?titre('À venir',av.length)+av.map(sssCtCarte).join(''):'')
+     +(pa.length?titre('Passés',pa.length)+pa.map(sssCtCarte).join(''):'');
 }
 
 /* =============================== branchement =============================== */
